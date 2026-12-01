@@ -1150,16 +1150,15 @@ def show_support_message(ws, loop, author: str, text: str, force_popup: bool = T
                 pos="bottom_right"
             )
 
-            chat_frame, append_bubble = _make_bubble_chat_log(tk, body, bubble_wrap=250)
-            chat_frame.pack(fill="both", expand=True, padx=12, pady=(12, 8))
-
             bottom = tk.Frame(body, bg=_FD_UI["card"], highlightthickness=1, highlightbackground=_FD_UI["border"], padx=10, pady=9)
-            bottom.pack(fill="x", padx=12, pady=(0, 12))
+            bottom.pack(side="bottom", fill="x", padx=12, pady=(0, 12))
+
+            chat_frame, append_bubble = _make_bubble_chat_log(tk, body, bubble_wrap=250)
+            chat_frame.pack(side="top", fill="both", expand=True, padx=12, pady=(12, 8))
 
             row = tk.Frame(bottom, bg=_FD_UI["card"])
             row.pack(fill="x")
             in_wrap, entry = _make_rounded_input(tk, row, multiline=False)
-            in_wrap.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
             def send_reply(event=None):
                 reply = entry.get().strip()
@@ -1180,6 +1179,7 @@ def show_support_message(ws, loop, author: str, text: str, force_popup: bool = T
 
             btn = _make_rounded_button(tk, row, "Send", send_reply, primary=True, width=74, height=34)
             btn.pack(side="right")
+            in_wrap.pack(side="left", fill="x", expand=True, padx=(0, 8))
             entry.bind("<Return>", send_reply)
 
             def poll_queue():
@@ -1458,15 +1458,15 @@ def show_ticket_reply_notification(ws, loop, ticket_id: str, subject: str, autho
                 pos="bottom_right"
             )
 
-            chat_frame, append_msg = _make_bubble_chat_log(tk, body, bubble_wrap=260)
-            chat_frame.pack(fill="both", expand=True, padx=12, pady=(10, 8))
-
             bottom = tk.Frame(body, bg=_FD_UI["card"], highlightthickness=1, highlightbackground=_FD_UI["border"], padx=10, pady=8)
-            bottom.pack(fill="x", padx=12, pady=(0, 12))
+            bottom.pack(side="bottom", fill="x", padx=12, pady=(0, 12))
+
+            chat_frame, append_msg = _make_bubble_chat_log(tk, body, bubble_wrap=260)
+            chat_frame.pack(side="top", fill="both", expand=True, padx=12, pady=(10, 8))
+
             row = tk.Frame(bottom, bg=_FD_UI["card"])
             row.pack(fill="x")
             in_wrap, entry = _make_rounded_input(tk, row, multiline=False)
-            in_wrap.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
             current_tid = [ticket_id]
 
@@ -1490,6 +1490,7 @@ def show_ticket_reply_notification(ws, loop, ticket_id: str, subject: str, autho
 
             btn = _make_rounded_button(tk, row, "Reply", send_user_reply, primary=True, width=78, height=34)
             btn.pack(side="right")
+            in_wrap.pack(side="left", fill="x", expand=True, padx=(0, 8))
             entry.bind("<Return>", send_user_reply)
             root.bind("<Escape>", lambda _e: root.destroy())
 
