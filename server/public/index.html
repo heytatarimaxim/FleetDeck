@@ -614,6 +614,11 @@
             color: var(--text-primary);
         }
 
+        @keyframes dropdownFadeIn {
+            from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
         .dropdown-menu {
             position: absolute;
             top: calc(100% + 6px);
@@ -627,11 +632,66 @@
             display: none;
             flex-direction: column;
             gap: 2px;
-            z-index: 50;
+            z-index: 220;
         }
 
         .dropdown-menu.open {
             display: flex;
+            animation: dropdownFadeIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .color-swatch-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .fd-switch {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .fd-switch input {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .fd-switch-track {
+            position: relative;
+            width: 30px;
+            height: 17px;
+            border-radius: 999px;
+            background: #CBD5E1;
+            transition: background 0.18s ease;
+            flex-shrink: 0;
+        }
+
+        .fd-switch-track::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #FFFFFF;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .fd-switch input:checked + .fd-switch-track {
+            background: var(--brand-primary);
+        }
+
+        .fd-switch input:checked + .fd-switch-track::after {
+            transform: translateX(13px);
         }
 
         .dropdown-item {
@@ -2644,9 +2704,10 @@
                             <div class="clipboard-popover-header">
                                 <span>Windows Clipboard</span>
                                 <div style="display:flex; align-items:center; gap:8px;">
-                                    <label style="display:inline-flex; align-items:center; gap:4px; font-weight:500; font-size:11px; cursor:pointer; color:var(--text-secondary);">
-                                        <input type="checkbox" id="clipboard-autosync" checked style="accent-color: var(--primary);">
-                                        Auto-sync
+                                    <label class="fd-switch" style="font-weight:500; font-size:11px; color:var(--text-secondary);">
+                                        <input type="checkbox" id="clipboard-autosync" checked>
+                                        <span class="fd-switch-track"></span>
+                                        <span>Auto-sync</span>
                                     </label>
                                     <button type="button" onclick="closeInspectorPopovers()" title="Close" style="border:none; background:transparent; color:var(--text-secondary); cursor:pointer; font-size:16px; line-height:1; padding:0 2px;">&times;</button>
                                 </div>
@@ -2733,9 +2794,10 @@
                     <div id="terminal-chat-view">
                         <div class="support-chat-list" id="support-chat-messages"></div>
                         <div class="support-chat-input-bar">
-                            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #94A3B8; cursor: pointer;">
-                                <input type="checkbox" id="support-prompt-toggle" checked style="accent-color: #3B82F6;">
-                                Pop support prompt on remote desktop
+                            <label class="fd-switch" style="font-size: 11px; color: #94A3B8;">
+                                <input type="checkbox" id="support-prompt-toggle" checked>
+                                <span class="fd-switch-track" style="background:#334155;"></span>
+                                <span>Pop support prompt on remote desktop</span>
                             </label>
                             <div class="support-chat-row">
                                 <input type="text" id="support-chat-input" placeholder="Send message to user screen..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendSupportChat();}">
@@ -2767,8 +2829,8 @@
     </div>
 
     <!-- Device Metadata Editor Modal (Alias, Tags & Shared Tech Notes) -->
-    <div id="device-meta-modal" class="modal-overlay" style="z-index: 160;">
-        <div class="custom-dialog-card" style="max-width: 460px;" onclick="event.stopPropagation()">
+    <div id="device-meta-modal" class="modal-overlay" style="z-index: 160;" onclick="if(event.target===this)closeDeviceMetaModal()">
+        <div class="custom-dialog-card" style="max-width: 460px; overflow: visible;" onclick="event.stopPropagation()">
             <div style="display:flex; align-items:center; justify-content:space-between;">
                 <div class="dialog-title" id="meta-modal-title">Edit Device Details</div>
                 <button type="button" onclick="closeDeviceMetaModal()" style="border:none; background:transparent; font-size:18px; color:var(--text-muted); cursor:pointer;">&times;</button>
@@ -2780,17 +2842,26 @@
             <div class="meta-field-group">
                 <label>Tags (up to 6)</label>
                 <div id="meta-tags-list" style="display:flex; flex-wrap:wrap; gap:6px; min-height:24px;"></div>
-                <div style="display:flex; gap:6px; margin-top:4px;">
+                <div style="display:flex; gap:6px; margin-top:4px; align-items:center;">
                     <input type="text" id="meta-tag-input" class="meta-input" placeholder="Add tag (e.g. Prod, Lab)" maxlength="24" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();addDraftTag();}">
-                    <select id="meta-tag-color" class="meta-select" style="width: 105px;">
-                        <option value="blue">Blue</option>
-                        <option value="indigo">Indigo</option>
-                        <option value="emerald">Green</option>
-                        <option value="amber">Amber</option>
-                        <option value="rose">Rose</option>
-                        <option value="violet">Violet</option>
-                        <option value="slate">Slate</option>
-                    </select>
+                    <div class="custom-dropdown" id="tag-color-dropdown">
+                        <button type="button" class="dropdown-trigger" onclick="toggleDropdown('tag-color-dropdown')" style="min-width: 108px; justify-content: space-between;">
+                            <span style="display:inline-flex; align-items:center; gap:6px;">
+                                <span class="color-swatch-dot" id="tag-color-swatch" style="background:#2563EB;"></span>
+                                <span id="tag-color-label">Blue</span>
+                            </span>
+                            <i data-lucide="chevron-down" style="width: 13px; height: 13px;"></i>
+                        </button>
+                        <div class="dropdown-menu" id="tag-color-dropdown-menu" style="min-width: 140px;">
+                            <div class="dropdown-item selected" onclick="selectTagColor('blue', 'Blue', '#2563EB', event)"><span style="display:inline-flex;align-items:center;gap:7px;"><span class="color-swatch-dot" style="background:#2563EB;"></span>Blue</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                            <div class="dropdown-item" onclick="selectTagColor('indigo', 'Indigo', '#4F46E5', event)"><span style="display:inline-flex;align-items:center;gap:7px;"><span class="color-swatch-dot" style="background:#4F46E5;"></span>Indigo</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                            <div class="dropdown-item" onclick="selectTagColor('emerald', 'Green', '#059669', event)"><span style="display:inline-flex;align-items:center;gap:7px;"><span class="color-swatch-dot" style="background:#059669;"></span>Green</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                            <div class="dropdown-item" onclick="selectTagColor('amber', 'Amber', '#D97706', event)"><span style="display:inline-flex;align-items:center;gap:7px;"><span class="color-swatch-dot" style="background:#D97706;"></span>Amber</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                            <div class="dropdown-item" onclick="selectTagColor('rose', 'Rose', '#E11D48', event)"><span style="display:inline-flex;align-items:center;gap:7px;"><span class="color-swatch-dot" style="background:#E11D48;"></span>Rose</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                            <div class="dropdown-item" onclick="selectTagColor('violet', 'Violet', '#7C3AED', event)"><span style="display:inline-flex;align-items:center;gap:7px;"><span class="color-swatch-dot" style="background:#7C3AED;"></span>Violet</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                            <div class="dropdown-item" onclick="selectTagColor('slate', 'Slate', '#475569', event)"><span style="display:inline-flex;align-items:center;gap:7px;"><span class="color-swatch-dot" style="background:#475569;"></span>Slate</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                        </div>
+                    </div>
                     <button type="button" class="btn-secondary" onclick="addDraftTag()">Add</button>
                 </div>
             </div>
@@ -2859,12 +2930,12 @@
                 }
             });
 
-            // Global click outside to close dropdowns
-            document.addEventListener('click', (e) => {
+            // Global click/tap outside to close all custom dropdowns cleanly (works inside modals too)
+            document.addEventListener('pointerdown', (e) => {
                 if (!e.target.closest('.custom-dropdown')) {
                     document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('open'));
                 }
-            });
+            }, true);
 
             setupRemoteInputListeners();
             startInputFlushLoop();
@@ -5436,13 +5507,25 @@
             ).join('');
         }
 
+        let selectedTagColor = 'blue';
+
+        function selectTagColor(colorKey, label, hex, ev) {
+            selectedTagColor = colorKey;
+            const sw = document.getElementById('tag-color-swatch');
+            const lbl = document.getElementById('tag-color-label');
+            if (sw) sw.style.background = hex;
+            if (lbl) lbl.textContent = label;
+            document.querySelectorAll('#tag-color-dropdown-menu .dropdown-item').forEach(el => el.classList.remove('selected'));
+            if (ev && ev.currentTarget) ev.currentTarget.classList.add('selected');
+            document.getElementById('tag-color-dropdown-menu')?.classList.remove('open');
+        }
+
         function addDraftTag() {
             const input = document.getElementById('meta-tag-input');
-            const colorSel = document.getElementById('meta-tag-color');
             const label = (input.value || '').trim().slice(0, 24);
             if (!label || draftMetaTags.length >= 6) return;
             if (!draftMetaTags.some(t => t.label.toLowerCase() === label.toLowerCase())) {
-                draftMetaTags.push({ label, color: colorSel ? colorSel.value : 'blue' });
+                draftMetaTags.push({ label, color: selectedTagColor || 'blue' });
             }
             input.value = '';
             renderDraftTags();
