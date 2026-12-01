@@ -7430,9 +7430,6 @@
                     } else {
                         renderScriptsLibrary();
                     }
-                    if (!selectedScriptRunId && scriptRuns.length > 0) {
-                        selectedScriptRunId = scriptRuns[0].id;
-                    }
                     renderScriptRunResults();
                 }
             } catch (e) {}
@@ -7808,17 +7805,19 @@
                 return;
             }
 
-            if (!selectedScriptRunId || !scriptRuns.some(r => r.id === selectedScriptRunId)) {
-                selectedScriptRunId = scriptRuns[0].id;
-            }
-
-            const activeRun = scriptRuns.find(r => r.id === selectedScriptRunId) || scriptRuns[0];
-            if (histLabel) histLabel.textContent = `${activeRun.id} (${activeRun.scriptName})`;
+            const activeRun = selectedScriptRunId ? scriptRuns.find(r => r.id === selectedScriptRunId) : null;
+            if (histLabel) histLabel.textContent = activeRun ? `${activeRun.id} (${activeRun.scriptName})` : 'Select a run...';
             histMenu.innerHTML = scriptRuns.slice(0, 15).map(r => {
-                const isSel = r.id === activeRun.id;
+                const isSel = activeRun && r.id === activeRun.id;
                 const ts = r.startedAt ? new Date(r.startedAt).toLocaleTimeString() : '';
                 return `<div class="dropdown-item ${isSel ? 'selected' : ''}" onclick="selectScriptRunHistory('${escapeHtml(r.id)}')"><span>${escapeHtml(r.scriptName)} <small style="color:var(--text-muted);">(${escapeHtml(ts)})</small></span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>`;
             }).join('');
+
+            if (!activeRun) {
+                if (summaryPill) summaryPill.textContent = '';
+                body.innerHTML = '<div style="padding: 32px 16px; text-align: center; color: var(--text-muted); font-size: 13px;">Pick targets and click <strong>Run Across Targets</strong> to stream PowerShell output live from each online PC.</div>';
+                return;
+            }
 
             const entries = Object.values(activeRun.results || {});
             const okCount = entries.filter(e => e.status === 'success').length;
