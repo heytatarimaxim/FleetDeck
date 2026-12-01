@@ -227,6 +227,7 @@ VK_MAP = {
 }
 
 held_keys = set()
+held_mouse_buttons = set()
 last_input_time = time.time()
 last_cursor_pos = [-1, -1]
 latest_frame_bgr = None
@@ -283,9 +284,12 @@ def release_all_modifiers():
             pass
     held_keys.clear()
 
-    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-    user32.mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0)
-    user32.mouse_event(MOUSEEVENTF_MIDDLEUP, 0, 0, 0, 0)
+    for btn_flag in list(held_mouse_buttons):
+        try:
+            user32.mouse_event(btn_flag, 0, 0, 0, 0)
+        except Exception:
+            pass
+    held_mouse_buttons.clear()
 
 def inject_mouse_event(action, norm_x, norm_y, button=0, delta_y=0):
     global last_input_time, last_cursor_pos, current_monitor_bounds
@@ -309,17 +313,23 @@ def inject_mouse_event(action, norm_x, norm_y, button=0, delta_y=0):
 
     if action == 'down':
         if button == 0:
+            held_mouse_buttons.add(MOUSEEVENTF_LEFTUP)
             user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
         elif button == 2:
+            held_mouse_buttons.add(MOUSEEVENTF_RIGHTUP)
             user32.mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0)
         elif button == 1:
+            held_mouse_buttons.add(MOUSEEVENTF_MIDDLEUP)
             user32.mouse_event(MOUSEEVENTF_MIDDLEDOWN, 0, 0, 0, 0)
     elif action == 'up':
         if button == 0:
+            held_mouse_buttons.discard(MOUSEEVENTF_LEFTUP)
             user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
         elif button == 2:
+            held_mouse_buttons.discard(MOUSEEVENTF_RIGHTUP)
             user32.mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0)
         elif button == 1:
+            held_mouse_buttons.discard(MOUSEEVENTF_MIDDLEUP)
             user32.mouse_event(MOUSEEVENTF_MIDDLEUP, 0, 0, 0, 0)
     elif action == 'wheel':
         scroll_val = -int(delta_y)
