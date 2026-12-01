@@ -1270,8 +1270,8 @@ def build_ticket_submit_payload(requester: str, subject: str, priority: str, des
     cpu_pct = 0.0
     ram_pct = 0.0
     try:
-        cpu_pct = psutil.cpu_percent()
-        ram_pct = psutil.virtual_memory().percent
+        cpu_pct = round(psutil.cpu_percent(interval=0.2), 1)
+        ram_pct = round(psutil.virtual_memory().percent, 1)
     except Exception:
         pass
     snap = capture_ticket_snapshot_data_url() if include_snapshot else ""
