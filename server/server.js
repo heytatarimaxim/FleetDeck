@@ -593,9 +593,11 @@ if (-not $PythonExe) {
 
 Write-Host "[OK] Python runtime active: $PythonExe" -ForegroundColor Green
 
-# 1. Terminate any previously running FleetDeck agent instances to release file locks
-Write-Host "Terminating any existing FleetDeck background processes..." -ForegroundColor Gray
+# 1. Terminate any previously running FleetDeck service/agent instances to release file locks
+Write-Host "Stopping any existing FleetDeck background services & processes..." -ForegroundColor Gray
 try {
+    & sc.exe stop FleetDeckElevation 2>$null | Out-Null
+    Start-Sleep -Milliseconds 400
     Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%agent.py%'" -ErrorAction SilentlyContinue | ForEach-Object {
         Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
     }
@@ -626,9 +628,9 @@ try {
 Write-Host "Checking / installing dependencies (mss, opencv, psutil, websockets, soundcard)..." -ForegroundColor Yellow
 & $PythonExe -m pip install --quiet mss opencv-python psutil websockets numpy soundcard cffi
 
-Write-Host "Configuring autostart persistence (Scheduled Task & Registry)..." -ForegroundColor Cyan
+Write-Host "Configuring autostart & UAC/Lock-Screen elevation service..." -ForegroundColor Cyan
 
-# Purge any legacy Session 0 NSSM service to ensure full GPU/Desktop access
+# Purge any legacy Session 0 NSSM service
 $NssmExe = "$InstallDir\\nssm.exe"
 try {
     if (Test-Path $NssmExe) {
@@ -637,71 +639,98 @@ try {
     }
 } catch {}
 
-# 1. Windows Scheduled Task (auto-starts on interactive logon)
+$IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$ServiceInstalled = $false
 $ArgStr = '\"' + $AgentPath + '\" --hub \"' + $Hub + '\" --token \"' + $Token + '\"'
-try {
-    $TaskName = "FleetDeckAgent"
-    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
-    
-    $TaskAction = New-ScheduledTaskAction -Execute $PythonExe -Argument $ArgStr
-    $TrigLogon = New-ScheduledTaskTrigger -AtLogOn
-    $TaskSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)
-    
-    Register-ScheduledTask -TaskName $TaskName -Action $TaskAction -Trigger $TrigLogon -Settings $TaskSettings -RunLevel Highest -Force | Out-Null
-    Write-Host "[OK] Windows Scheduled Task '$TaskName' registered (interactive user session)." -ForegroundColor Green
-} catch {
-    Write-Host "[NOTE] Task Scheduler note: $_" -ForegroundColor Yellow
-}
 
-# 2. Registry Run Key (interactive desktop at logon)
-$RunCmd = '\"' + $PythonExe + '\" \"' + $AgentPath + '\" --hub \"' + $Hub + '\" --token \"' + $Token + '\"'
-try {
-    Set-ItemProperty -Path "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "FleetDeckAgent" -Value $RunCmd -ErrorAction Stop
-    Write-Host "[OK] Registered HKLM Run entry for system boot." -ForegroundColor Green
-} catch {
+if ($IsAdmin) {
     try {
-        Set-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "FleetDeckAgent" -Value $RunCmd -ErrorAction SilentlyContinue
-        Write-Host "[OK] Registered HKCU Run entry for system boot." -ForegroundColor Green
-    } catch {}
+        # Enable Software SAS so SendSAS works for Ctrl+Alt+Del over LocalSystem service
+        & reg.exe add "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System" /v SoftwareSASGeneration /t REG_DWORD /d 3 /f 2>$null | Out-Null
+
+        # Clean legacy task/run entries so LocalSystem service is sole session orchestrator
+        Unregister-ScheduledTask -TaskName "FleetDeckAgent" -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
+        Remove-ItemProperty -Path "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "FleetDeckAgent" -ErrorAction SilentlyContinue | Out-Null
+        Remove-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "FleetDeckAgent" -ErrorAction SilentlyContinue | Out-Null
+
+        & sc.exe delete FleetDeckElevation 2>$null | Out-Null
+        Start-Sleep -Milliseconds 400
+        $ServiceBin = '\"' + $PythonExe + '\" \"' + $AgentPath + '\" --service --hub \"' + $Hub + '\" --token \"' + $Token + '\"'
+        & sc.exe create FleetDeckElevation binPath= $ServiceBin start= auto obj= LocalSystem DisplayName= "FleetDeck UAC & Secure Desktop Service" | Out-Null
+        & sc.exe failure FleetDeckElevation reset= 86400 actions= restart/3000/restart/5000/restart/10000 2>$null | Out-Null
+        & sc.exe start FleetDeckElevation | Out-Null
+        Start-Sleep -Seconds 2
+        $SvcState = (& sc.exe query FleetDeckElevation | Out-String)
+        if ($SvcState -match "RUNNING") {
+            $ServiceInstalled = $true
+            Write-Host "[SUCCESS] FleetDeckElevation LocalSystem service running (UAC + Lock Screen + Ctrl+Alt+Del enabled)!" -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "[NOTE] Elevated service registration note: $_" -ForegroundColor Yellow
+    }
 }
 
-# 3. Startup Folder Shortcut
-try {
-    $WshShell = New-Object -ComObject WScript.Shell
-    $StartupDir = "$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
-    if (-not (Test-Path $StartupDir)) {
-        $StartupDir = "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
+if (-not $ServiceInstalled) {
+    # User-mode fallback persistence (Scheduled Task, Run Key & Startup Shortcut)
+    try {
+        $TaskName = "FleetDeckAgent"
+        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
+        $TaskAction = New-ScheduledTaskAction -Execute $PythonExe -Argument $ArgStr
+        $TrigLogon = New-ScheduledTaskTrigger -AtLogOn
+        $TaskSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)
+        Register-ScheduledTask -TaskName $TaskName -Action $TaskAction -Trigger $TrigLogon -Settings $TaskSettings -RunLevel Highest -Force | Out-Null
+        Write-Host "[OK] Windows Scheduled Task '$TaskName' registered (interactive user session)." -ForegroundColor Green
+    } catch {
+        Write-Host "[NOTE] Task Scheduler note: $_" -ForegroundColor Yellow
     }
-    if (Test-Path $StartupDir) {
-        $Shortcut = $WshShell.CreateShortcut("$StartupDir\\FleetDeckAgent.lnk")
-        $Shortcut.TargetPath = $PythonExe
-        $Shortcut.Arguments = $ArgStr
-        $Shortcut.WindowStyle = 7
-        $Shortcut.Save()
-        Write-Host "[OK] Staged Startup Folder shortcut." -ForegroundColor Green
-    }
-} catch {}
 
-# Terminate any previously running FleetDeck agent instances
-try {
-    Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%agent.py%'" -ErrorAction SilentlyContinue | ForEach-Object {
-        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    $RunCmd = '\"' + $PythonExe + '\" \"' + $AgentPath + '\" --hub \"' + $Hub + '\" --token \"' + $Token + '\"'
+    try {
+        Set-ItemProperty -Path "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "FleetDeckAgent" -Value $RunCmd -ErrorAction Stop
+        Write-Host "[OK] Registered HKLM Run entry for system boot." -ForegroundColor Green
+    } catch {
+        try {
+            Set-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "FleetDeckAgent" -Value $RunCmd -ErrorAction SilentlyContinue
+            Write-Host "[OK] Registered HKCU Run entry for system boot." -ForegroundColor Green
+        } catch {}
     }
-} catch {}
 
-Write-Host "Starting FleetDeck agent in background..." -ForegroundColor Green
-$ProcessArgs = @("$AgentPath", "--hub", "$Hub", "--token", "$Token")
-$Proc = Start-Process -FilePath $PythonExe -ArgumentList $ProcessArgs -RedirectStandardOutput "$InstallDir\\agent.log" -RedirectStandardError "$InstallDir\\agent_error.log" -PassThru -WindowStyle Hidden
-Start-Sleep -Seconds 2
+    try {
+        $WshShell = New-Object -ComObject WScript.Shell
+        $StartupDir = "$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
+        if (-not (Test-Path $StartupDir)) {
+            $StartupDir = "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
+        }
+        if (Test-Path $StartupDir) {
+            $Shortcut = $WshShell.CreateShortcut("$StartupDir\\FleetDeckAgent.lnk")
+            $Shortcut.TargetPath = $PythonExe
+            $Shortcut.Arguments = $ArgStr
+            $Shortcut.WindowStyle = 7
+            $Shortcut.Save()
+            Write-Host "[OK] Staged Startup Folder shortcut." -ForegroundColor Green
+        }
+    } catch {}
 
-if ($Proc.HasExited) {
-    Write-Host "[ERROR] FleetDeck agent exited unexpectedly!" -ForegroundColor Red
-    if (Test-Path "$InstallDir\\agent_error.log") {
-        Write-Host "--- Error Log ---" -ForegroundColor Yellow
-        Get-Content "$InstallDir\\agent_error.log" | Write-Host -ForegroundColor Yellow
+    try {
+        Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%agent.py%'" -ErrorAction SilentlyContinue | ForEach-Object {
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+        }
+    } catch {}
+
+    Write-Host "Starting FleetDeck agent in background..." -ForegroundColor Green
+    $ProcessArgs = @("$AgentPath", "--hub", "$Hub", "--token", "$Token")
+    $Proc = Start-Process -FilePath $PythonExe -ArgumentList $ProcessArgs -RedirectStandardOutput "$InstallDir\\agent.log" -RedirectStandardError "$InstallDir\\agent_error.log" -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 2
+
+    if ($Proc.HasExited) {
+        Write-Host "[ERROR] FleetDeck agent exited unexpectedly!" -ForegroundColor Red
+        if (Test-Path "$InstallDir\\agent_error.log") {
+            Write-Host "--- Error Log ---" -ForegroundColor Yellow
+            Get-Content "$InstallDir\\agent_error.log" | Write-Host -ForegroundColor Yellow
+        }
+    } else {
+        Write-Host "[SUCCESS] FleetDeck Agent running in User Mode (PID: $($Proc.Id)). Run elevated for UAC/Lock-Screen access." -ForegroundColor Green
     }
-} else {
-    Write-Host "[SUCCESS] FleetDeck Agent is now running (PID: $($Proc.Id)) and connected to $Hub!" -ForegroundColor Green
 }
 `;
     res.type('text/plain').send(script);
@@ -720,7 +749,7 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // ----------------------------------------------------
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
-const CURRENT_AGENT_VERSION = "2.5.0";
+const CURRENT_AGENT_VERSION = "2.6.0";
 const DEMO_DEVICE_ID = 'demo-workstation-01';
 const devicesFilePath = path.join(__dirname, 'devices.json');
 const devicesRegistry = new Map(); // id -> info
@@ -740,6 +769,8 @@ function ensureDemoDevice() {
         fps: 60,
         status: 'online',
         version: CURRENT_AGENT_VERSION,
+        elevated: true,
+        desktop: 'Default',
         demo: true,
         lastSeen: Date.now()
     });
@@ -991,6 +1022,15 @@ function handleDemoDeviceMessage(ws, data, viewerUser) {
     }
     if (data.type === 'input_macro') {
         logAudit(actorName, `Macro: ${data.macro}`, dev.hostname, 'input_macro (demo)');
+        if (data.macro === 'win_l' || data.macro === 'ctrl_alt_del') {
+            dev.desktop = 'Winlogon';
+        } else if (dev.desktop === 'Winlogon' && data.macro === 'win_d') {
+            dev.desktop = 'Default';
+        }
+        const payload = JSON.stringify({ type: 'telemetry', id: DEMO_DEVICE_ID, cpu: dev.cpu, ram: dev.ram, elevated: true, desktop: dev.desktop });
+        for (const v of viewers) {
+            if (v.readyState === WebSocket.OPEN) v.send(payload);
+        }
         return true;
     }
     if (data.type === 'input_text' || data.type === 'input_mouse' || data.type === 'input_key' || data.type === 'input_reset' || data.type === 'select_monitor') {
@@ -1139,6 +1179,8 @@ wss.on('connection', (ws, req) => {
                         fps: data.fps || 60,
                         status: 'online',
                         version: data.version || '1.0.0',
+                        elevated: Boolean(data.elevated),
+                        desktop: String(data.desktop || 'Default'),
                         lastSeen: Date.now()
                     };
                     devicesRegistry.set(clientId, dev);
@@ -1150,6 +1192,8 @@ wss.on('connection', (ws, req) => {
                     dev.fps = data.fps || dev.fps;
                     dev.status = 'online';
                     dev.version = data.version || dev.version || '1.0.0';
+                    dev.elevated = Boolean(data.elevated);
+                    dev.desktop = String(data.desktop || dev.desktop || 'Default');
                     dev.lastSeen = Date.now();
                     dev.cpu = data.cpu || dev.cpu;
                     dev.ram = data.ram || dev.ram;
@@ -1235,6 +1279,8 @@ wss.on('connection', (ws, req) => {
                 if (dev) {
                     dev.cpu = data.cpu;
                     dev.ram = data.ram;
+                    if (typeof data.elevated === 'boolean') dev.elevated = data.elevated;
+                    if (data.desktop) dev.desktop = String(data.desktop);
                     dev.status = 'online';
                     dev.lastSeen = Date.now();
 
@@ -1242,7 +1288,9 @@ wss.on('connection', (ws, req) => {
                         type: 'telemetry',
                         id: clientId,
                         cpu: data.cpu,
-                        ram: data.ram
+                        ram: data.ram,
+                        elevated: dev.elevated,
+                        desktop: dev.desktop
                     });
                     for (const v of viewers) {
                         if (v.readyState === WebSocket.OPEN) v.send(payload);
@@ -1553,7 +1601,7 @@ setInterval(() => {
             if (dev.status === 'online' && viewers.size > 0) {
                 dev.cpu = Number((22 + Math.sin(now / 4500) * 6 + Math.random() * 3).toFixed(1));
                 dev.ram = Number((47 + Math.cos(now / 7000) * 2.5 + Math.random() * 1.2).toFixed(1));
-                const payload = JSON.stringify({ type: 'telemetry', id, cpu: dev.cpu, ram: dev.ram });
+                const payload = JSON.stringify({ type: 'telemetry', id, cpu: dev.cpu, ram: dev.ram, elevated: Boolean(dev.elevated), desktop: dev.desktop || 'Default' });
                 for (const v of viewers) {
                     if (v.readyState === WebSocket.OPEN) v.send(payload);
                 }

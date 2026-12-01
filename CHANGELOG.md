@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.6.0: UAC & Lock-Screen Elevation Bridge (LocalSystem Service)
+- **LocalSystem Windows Service (`agent/agent.py`, `FleetDeckElevation`):** Added native Win32 SCM service (`StartServiceCtrlDispatcherW` / `RegisterServiceCtrlHandlerExW`) using `WTSGetActiveConsoleSessionId`, `DuplicateTokenEx(..., TokenSessionId)`, and `CreateProcessAsUserW` to host an interactive `SYSTEM` worker directly inside the active console session across logouts, user switches, and boot sign-in screens.
+- **Secure Desktop Switching (`Winlogon` / UAC):** Moved capture onto a dedicated windowless `capture_worker` thread and input injection onto `start_input_worker`, calling `OpenInputDesktop` + `SetThreadDesktop` cleanly so both video capture and `SendInput` continue working inside elevated UAC prompts and Windows Lock/Sign-in screens.
+- **Real `Ctrl+Alt+Del` (`SendSAS`) & Status Indicator:** Added `sas.dll` `SendSAS(False)` (`SoftwareSASGeneration=3` configured by `install.ps1` when elevated), a **Ctrl+Alt+Del** (`Security Screen`) entry in the **Keys** menu, live `#modal-elevation-badge` desktop/privilege reporting, and interactive Secure Desktop simulation on `DEMO-WORKSTATION-01`.
+
 ## v2.5.0: Interactive ConPTY Terminal, Clipboard Sync, OS Macros & Mobile Touch Controls
 - **Interactive PTY Shell (`agent/agent.py`, `server/public/index.html`):** Replaced the stateless single-command box with a live `xterm.js` + `FitAddon` terminal backed by Windows `CreatePseudoConsole` (`ConPTY`) with `subprocess.Popen` fallback, supporting persistent working directory (`cd`), tab completion, `Ctrl+C` (`^C`), terminal resize (`pty_resize`), process restart, and quick action shortcuts (`ps`, `ip`, `cls`).
 - **Bi-Directional Clipboard Sync (`agent/agent.py`, `server/server.js`, `server/public/index.html`):** Added Win32 `CF_UNICODETEXT` clipboard get/set and sequence-number change polling during live inspection, paired with a dashboard Clipboard popover (`Send to PC`, `Pull from PC`, `Auto-sync`) that works over both HTTP and HTTPS.

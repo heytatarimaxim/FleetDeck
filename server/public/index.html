@@ -2187,7 +2187,7 @@
                                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                     <button class="btn-icon-action primary" id="btn-ota-broadcast" onclick="broadcastOTAUpdate()" title="Push latest agent update to all connected Windows nodes without manual work" style="font-size: 12px; padding: 6px 12px;">
                                         <i data-lucide="upload-cloud" style="width: 14px; height: 14px;"></i>
-                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.5.0</span>)</span>
+                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.6.0</span>)</span>
                                     </button>
                                     <button class="btn-primary" onclick="switchAdminTab('tokens')">
                                         <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
@@ -2316,6 +2316,7 @@
                     <i data-lucide="monitor" style="width: 18px; height: 18px; color: #2563EB;"></i>
                     <span id="modal-hostname">DESKTOP-PRO-01</span>
                     <span class="os-tag" id="modal-os">Windows 11 Pro</span>
+                    <span class="os-tag" id="modal-elevation-badge" title="Active Desktop & Privilege Context">User Mode</span>
                     <span class="host-ip" id="modal-ip">192.168.1.104</span>
                 </div>
 
@@ -2360,6 +2361,7 @@
                             <button class="keys-menu-item" onclick="sendMacro('ctrl_c')"><span>Copy</span><kbd>Ctrl+C</kbd></button>
                             <button class="keys-menu-item" onclick="sendMacro('ctrl_v')"><span>Paste</span><kbd>Ctrl+V</kbd></button>
                             <button class="keys-menu-item" onclick="sendMacro('win_l')"><span>Lock Session</span><kbd>Win+L</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('ctrl_alt_del')"><span>Security Screen</span><kbd>Ctrl+Alt+Del</kbd></button>
                         </div>
                     </div>
 
@@ -3059,7 +3061,7 @@
             }
         }
 
-        let latestServerAgentVersion = '2.5.0';
+        let latestServerAgentVersion = '2.6.0';
 
         async function loadAdminDevices() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
@@ -3397,7 +3399,7 @@
                         }
                         syncDeviceList(msg.devices);
                     } else if (msg.type === 'telemetry') {
-                        updateDeviceTelemetry(msg.id, msg.cpu, msg.ram);
+                        updateDeviceTelemetry(msg.id, msg.cpu, msg.ram, msg.elevated, msg.desktop);
                     } else if (msg.type === 'cmd_res') {
                         appendTerminalOutput(msg.id, msg.output, msg.error);
                     } else if (msg.type === 'pty_out') {
@@ -3724,6 +3726,7 @@
             explorer: false,
             taskMgr: false,
             locked: false,
+            sasScreen: false,
             minimized: false,
             focusedWin: 'explorer',
             runText: 'powershell',
@@ -3785,12 +3788,20 @@
                     setDemoToast('Alt+Tab Window Switched');
                 } else if (m === 'win_l') {
                     demoDesktopState.locked = !demoDesktopState.locked;
+                    demoDesktopState.sasScreen = false;
                     demoDesktopState.startMenu = false;
+                } else if (m === 'ctrl_alt_del') {
+                    demoDesktopState.sasScreen = !demoDesktopState.sasScreen;
+                    demoDesktopState.locked = false;
+                    demoDesktopState.startMenu = false;
+                    setDemoToast('Winlogon Secure Desktop (Ctrl+Alt+Del)');
                 } else if (m === 'ctrl_c' || m === 'ctrl_v') {
                     setDemoToast(m === 'ctrl_c' ? 'Copied selection (Ctrl+C)' : 'Pasted clipboard (Ctrl+V)');
                 }
             } else if (type === 'text') {
-                if (demoDesktopState.locked) {
+                if (demoDesktopState.sasScreen) {
+                    demoDesktopState.sasScreen = false;
+                } else if (demoDesktopState.locked) {
                     demoDesktopState.locked = false;
                 } else if (demoDesktopState.runDialog) {
                     demoDesktopState.runText = (demoDesktopState.runText + payload.text).slice(0, 32);
@@ -3798,7 +3809,9 @@
                     setDemoToast('Typed: ' + payload.text);
                 }
             } else if (type === 'key') {
-                if (demoDesktopState.locked) {
+                if (demoDesktopState.sasScreen) {
+                    demoDesktopState.sasScreen = false;
+                } else if (demoDesktopState.locked) {
                     demoDesktopState.locked = false;
                 } else if (demoDesktopState.runDialog) {
                     if (payload.key === 'Backspace') demoDesktopState.runText = demoDesktopState.runText.slice(0, -1);
@@ -3818,7 +3831,13 @@
                     demoDesktopState.startMenu = false;
                 } else {
                     demoDesktopState.contextMenu = null;
-                    if (demoDesktopState.locked) {
+                    if (demoDesktopState.sasScreen) {
+                        demoDesktopState.sasScreen = false;
+                        if (payload.y > 0.56 && payload.y < 0.64) {
+                            demoDesktopState.taskMgr = true;
+                            demoDesktopState.minimized = false;
+                        }
+                    } else if (demoDesktopState.locked) {
                         demoDesktopState.locked = false;
                     } else if (payload.y > 0.91 && payload.x >= 0.44 && payload.x <= 0.56) {
                         demoDesktopState.startMenu = !demoDesktopState.startMenu;
@@ -3855,6 +3874,29 @@
             glow.addColorStop(1, 'rgba(15, 23, 42, 0)');
             ctx.fillStyle = glow;
             ctx.fillRect(0, 0, w, h);
+
+            if (demoDesktopState.sasScreen) {
+                ctx.fillStyle = '#0F172A';
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#38BDF8';
+                ctx.textAlign = 'center';
+                ctx.font = `700 ${Math.round(14 * s)}px monospace`;
+                ctx.fillText('WINLOGON SECURE DESKTOP  •  LOCALSYSTEM BRIDGE ACTIVE', w / 2, h * 0.24);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.font = `600 ${Math.round(24 * s)}px "Plus Jakarta Sans", sans-serif`;
+                const items = ['Lock', 'Switch a user', 'Sign out', 'Task Manager', 'Cancel'];
+                items.forEach((txt, i) => {
+                    const yPos = h * (0.36 + i * 0.08);
+                    if (i === 3) {
+                        ctx.fillStyle = '#1E293B';
+                        ctx.fillRect(w / 2 - 150 * s, yPos - 26 * s, 300 * s, 38 * s);
+                        ctx.fillStyle = '#FFFFFF';
+                    }
+                    ctx.fillText(txt, w / 2, yPos);
+                });
+                ctx.textAlign = 'start';
+                return;
+            }
 
             if (demoDesktopState.locked) {
                 ctx.fillStyle = 'rgba(2, 6, 23, 0.65)';
@@ -4104,11 +4146,39 @@
             btnsEl.appendChild(nextBtn);
         }
 
-        function updateDeviceTelemetry(id, cpu, ram) {
+        function updateInspectorElevationBadge(dev) {
+            const el = document.getElementById('modal-elevation-badge');
+            if (!el || !dev) return;
+            const desk = dev.desktop || 'Default';
+            const elev = Boolean(dev.elevated);
+            if (desk !== 'Default') {
+                el.textContent = `${desk} Secure Desktop`;
+                el.style.background = '#FEF3C7';
+                el.style.color = '#B45309';
+                el.style.border = '1px solid #FDE68A';
+            } else if (elev) {
+                el.textContent = 'SYSTEM • UAC Ready';
+                el.style.background = '#ECFDF5';
+                el.style.color = '#065F46';
+                el.style.border = '1px solid #A7F3D0';
+            } else {
+                el.textContent = 'User Mode';
+                el.style.background = 'var(--bg-subtle)';
+                el.style.color = 'var(--text-secondary)';
+                el.style.border = '1px solid var(--border-light)';
+            }
+        }
+
+        function updateDeviceTelemetry(id, cpu, ram, elevated, desktop) {
             const dev = devices.get(id);
             if (dev) {
                 dev.cpu = cpu;
                 dev.ram = ram;
+                if (typeof elevated === 'boolean') dev.elevated = elevated;
+                if (desktop) dev.desktop = desktop;
+                if (id === activeInspectorId) {
+                    updateInspectorElevationBadge(dev);
+                }
             }
 
             const cpuVal = document.getElementById(`cpu-val-${id}`);
@@ -4889,6 +4959,7 @@
             document.getElementById('modal-hostname').textContent = dev.hostname;
             document.getElementById('modal-os').textContent = dev.os;
             document.getElementById('modal-ip').textContent = dev.ip;
+            updateInspectorElevationBadge(dev);
             closeInspectorPopovers();
             const statusEl = document.getElementById('clipboard-status');
             if (statusEl) statusEl.textContent = 'Ready';

@@ -62,11 +62,13 @@ import argparse
 parser = argparse.ArgumentParser(description="FleetDeck Windows Agent")
 parser.add_argument("--hub", default=os.environ.get("FLEETDECK_HUB", "ws://192.168.1.50:3030"), help="Hub WebSocket URL")
 parser.add_argument("--token", default=os.environ.get("FLEETDECK_TOKEN", "fldk_live_default"), help="Enrollment Token")
+parser.add_argument("--service", action="store_true", help="Run as LocalSystem Windows Service orchestrator")
+parser.add_argument("--elevated", action="store_true", help="Launched in active console session under SYSTEM token")
 args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.5.0"
+AGENT_VERSION = "2.6.0"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
@@ -77,15 +79,18 @@ THUMB_HEIGHT = 480
 THUMB_FPS = 8
 THUMB_QUALITY = 55
 
-# Windows Native Input, Clipboard & ConPTY Bindings
+# Windows Native Input, Clipboard, Secure Desktop & ConPTY Bindings
 user32 = ctypes.windll.user32 if platform.system() == "Windows" else None
 kernel32 = ctypes.windll.kernel32 if platform.system() == "Windows" else None
+advapi32 = ctypes.windll.advapi32 if platform.system() == "Windows" else None
 
 CF_UNICODETEXT = 13
 GMEM_MOVEABLE = 0x0002
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
 INPUT_KEYBOARD = 1
+DESKTOP_ALL_ACCESS = 0x01FF
+UOI_NAME = 2
 
 if user32 and kernel32:
     class KEYBDINPUT(ctypes.Structure):
@@ -129,6 +134,71 @@ if user32 and kernel32:
     kernel32.GlobalUnlock.restype = wintypes.BOOL
     kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
     kernel32.GlobalFree.restype = wintypes.HGLOBAL
+    kernel32.GetCurrentThreadId.argtypes = []
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
+    user32.OpenInputDesktop.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    user32.OpenInputDesktop.restype = wintypes.HANDLE
+    user32.SetThreadDesktop.argtypes = [wintypes.HANDLE]
+    user32.SetThreadDesktop.restype = wintypes.BOOL
+    user32.CloseDesktop.argtypes = [wintypes.HANDLE]
+    user32.CloseDesktop.restype = wintypes.BOOL
+    user32.GetThreadDesktop.argtypes = [wintypes.DWORD]
+    user32.GetThreadDesktop.restype = wintypes.HANDLE
+    user32.GetUserObjectInformationW.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetUserObjectInformationW.restype = wintypes.BOOL
+
+def is_process_elevated() -> bool:
+    """Returns True when running with LocalSystem/Admin privileges on Windows."""
+    if args.elevated or args.service:
+        return True
+    if platform.system() != "Windows":
+        return os.geteuid() == 0 if hasattr(os, "geteuid") else False
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+def get_desktop_name(hdesk) -> str:
+    if not user32 or not hdesk:
+        return "Default"
+    buf = ctypes.create_unicode_buffer(128)
+    needed = wintypes.DWORD(0)
+    if user32.GetUserObjectInformationW(hdesk, UOI_NAME, buf, ctypes.sizeof(buf), ctypes.byref(needed)):
+        return buf.value or "Default"
+    return "Default"
+
+def get_active_input_desktop_name() -> str:
+    if not user32:
+        return "Default"
+    hdesk = user32.OpenInputDesktop(0, False, 0x0001)
+    if not hdesk:
+        return current_desktop_name
+    try:
+        return get_desktop_name(hdesk)
+    finally:
+        user32.CloseDesktop(hdesk)
+
+def switch_thread_to_input_desktop():
+    """Attaches the calling worker thread to whichever input desktop is active (Default, Winlogon, UAC).
+    Returns (desktop_name, changed_bool). Gracefully degrades if non-SYSTEM user lacks Winlogon rights."""
+    if not user32 or not kernel32:
+        return ("Default", False)
+    cur_h = user32.GetThreadDesktop(kernel32.GetCurrentThreadId())
+    cur_name = get_desktop_name(cur_h)
+    h_in = user32.OpenInputDesktop(0, False, DESKTOP_ALL_ACCESS)
+    if not h_in:
+        h_in = user32.OpenInputDesktop(0, False, 0x0001 | 0x0002 | 0x0100)
+    if not h_in:
+        return (cur_name, False)
+    try:
+        in_name = get_desktop_name(h_in)
+        if in_name != cur_name:
+            if user32.SetThreadDesktop(h_in):
+                return (in_name, True)
+        return (cur_name, False)
+    finally:
+        user32.CloseDesktop(h_in)
 
 # Mouse Event Flags
 MOUSEEVENTF_MOVE = 0x0001
@@ -162,6 +232,8 @@ latest_frame_bgr = None
 latest_frame_lock = threading.Lock()
 selected_monitor_index = 1
 current_monitor_bounds = {"left": 0, "top": 0, "width": 1920, "height": 1080}
+current_desktop_name = "Default"
+input_task_queue = queue.Queue(maxsize=256)
 
 def get_target_monitor(sct_inst):
     """Resolves target display, strictly pinning to Primary/Main Display (Monitor 1)."""
@@ -289,12 +361,30 @@ MACRO_COMBOS = {
     'ctrl_v': [0x11, ord('V')],
 }
 
+def inject_sas():
+    """Sends Secure Attention Sequence (Ctrl+Alt+Del) using sas.dll when running as LocalSystem."""
+    if platform.system() != "Windows":
+        return False
+    try:
+        sas = ctypes.WinDLL("sas.dll")
+        sas.SendSAS.argtypes = [wintypes.BOOL]
+        sas.SendSAS.restype = None
+        sas.SendSAS(False)
+        return True
+    except Exception as e:
+        print(f"[FleetDeck SAS] SendSAS unavailable ({e})")
+        return False
+
 def inject_macro(macro_name: str):
     """Dispatches OS-level shortcut key combinations safely."""
     global last_input_time
     if not user32:
         return
     last_input_time = time.time()
+
+    if macro_name == 'ctrl_alt_del':
+        inject_sas()
+        return
 
     if macro_name == 'win_l':
         user32.LockWorkStation()
@@ -310,6 +400,30 @@ def inject_macro(macro_name: str):
     for vk in reversed(combo):
         user32.keybd_event(vk, 0, KEYEVENTF_KEYUP, 0)
         time.sleep(0.01)
+
+def start_input_worker():
+    """Dedicated windowless thread attaching to Default or Winlogon desktop before input dispatch."""
+    def _worker():
+        while True:
+            item = input_task_queue.get()
+            if item is None:
+                break
+            try:
+                switch_thread_to_input_desktop()
+                kind, payload = item
+                if kind == "mouse":
+                    inject_mouse_event(*payload)
+                elif kind == "key":
+                    inject_key_event(*payload)
+                elif kind == "macro":
+                    inject_macro(payload)
+                elif kind == "text":
+                    inject_text_input(payload)
+                elif kind == "reset":
+                    release_all_modifiers()
+            except Exception as e:
+                print(f"[FleetDeck Input] Dispatch error: {e}")
+    threading.Thread(target=_worker, daemon=True, name="FleetDeck-InputWorker").start()
 
 def inject_text_input(text: str):
     """Types arbitrary Unicode text via SendInput KEYEVENTF_UNICODE (ideal for mobile keyboards)."""
@@ -722,45 +836,55 @@ async def perform_self_update(url: str):
             os.rename(current_script, old_script)
             os.rename(staging_script, current_script)
 
-        print("[FleetDeck Agent OTA] Staged new payload. Spawning updated agent...")
-
-        cmd = [sys.executable, current_script] + sys.argv[1:]
-        flags = 0
-        if sys.platform == "win32":
-            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        subprocess.Popen(cmd, creationflags=flags)
+        print("[FleetDeck Agent OTA] Staged new payload. Restarting agent...")
+        if not args.elevated:
+            cmd = [sys.executable, current_script] + sys.argv[1:]
+            flags = 0
+            if sys.platform == "win32":
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            subprocess.Popen(cmd, creationflags=flags)
 
         await asyncio.sleep(0.5)
         os._exit(0)
     except Exception as e:
         print(f"[FleetDeck Agent OTA] Error during self-update: {e}")
 
+def enqueue_input(kind, payload):
+    try:
+        input_task_queue.put_nowait((kind, payload))
+    except queue.Full:
+        try:
+            input_task_queue.get_nowait()
+            input_task_queue.put_nowait((kind, payload))
+        except Exception:
+            pass
+
 async def agent_main():
-    global latest_frame_bgr
+    global latest_frame_bgr, current_desktop_name
     hostname = socket.gethostname()
     host_hash = hashlib.sha256(hostname.lower().encode('utf-8')).hexdigest()[:6]
     device_id = f"win-{hostname.lower()}-{host_hash}"
     total_ram_gb = round(psutil.virtual_memory().total / (1024**3), 1)
+    elevated_flag = is_process_elevated()
 
-    print(f"[FleetDeck Agent] ID: {device_id} | Host: {hostname} | Version: {AGENT_VERSION} | WebRTC: {HAVE_WEBRTC} | Audio: {HAVE_SOUNDCARD}")
+    print(f"[FleetDeck Agent] ID: {device_id} | Host: {hostname} | Version: {AGENT_VERSION} | Elevated: {elevated_flag} | WebRTC: {HAVE_WEBRTC} | Audio: {HAVE_SOUNDCARD}")
     print(f"[FleetDeck Agent] Connecting to Hub at {HUB_URL}...")
 
-    # Single Instance Assurance: Terminate any stale agent siblings
+    # Single Instance Assurance: Terminate stale non-service agent siblings
     my_pid = os.getpid()
     for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
         try:
             if proc.info['pid'] != my_pid and proc.info['cmdline']:
                 line = " ".join(proc.info['cmdline'])
-                if 'agent.py' in line:
+                if 'agent.py' in line and '--service' not in line:
                     print(f"[FleetDeck Agent] Terminating sibling agent process PID {proc.info['pid']}")
                     proc.terminate()
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
 
-    release_all_modifiers()
+    start_input_worker()
+    enqueue_input("reset", None)
 
-    sct = mss.mss()
-    monitor = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
     encode_params_live = [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY]
     encode_params_thumb = [int(cv2.IMWRITE_JPEG_QUALITY), THUMB_QUALITY]
 
@@ -790,6 +914,8 @@ async def agent_main():
                     "fps": TARGET_FPS,
                     "webrtc": HAVE_WEBRTC,
                     "audio": HAVE_SOUNDCARD,
+                    "elevated": elevated_flag,
+                    "desktop": current_desktop_name,
                     "token": AGENT_TOKEN
                 }))
 
@@ -800,80 +926,119 @@ async def agent_main():
                 stream_mode = "idle"
                 start_audio_capture(dev_id_bytes, ws, loop, audio_stop_event, audio_enabled_event)
 
-                # Tasks: Stream Sender + Telemetry Sender + Watchdog + Receiver
+                # Tasks: Secure-Desktop Screen Capture Worker + Telemetry + Watchdog + Receiver
                 async def stream_loop():
-                    global latest_frame_bgr
-                    current_sct = sct
-                    consecutive_errs = 0
-                    frame_counter = 0
-                    while True:
-                        try:
-                            if stream_mode == "idle":
+                    global latest_frame_bgr, current_desktop_name
+                    stop_cap = threading.Event()
+                    frame_q = queue.Queue(maxsize=2)
+
+                    def capture_worker():
+                        nonlocal frame_q
+                        global current_desktop_name, latest_frame_bgr
+                        local_sct = None
+                        last_desk = None
+                        frame_counter = 0
+                        while not stop_cap.is_set() and not loop.is_closed():
+                            mode_snapshot = stream_mode
+                            if mode_snapshot == "idle":
                                 with latest_frame_lock:
                                     latest_frame_bgr = None
-                                await stream_wake_event.wait()
+                                time.sleep(0.08)
                                 continue
 
                             t_start = time.perf_counter()
-                            is_live = stream_mode == "live"
+                            is_live = mode_snapshot == "live"
                             target_w = SCALE_WIDTH if is_live else THUMB_WIDTH
                             target_h = SCALE_HEIGHT if is_live else THUMB_HEIGHT
                             interval = FRAME_INTERVAL if is_live else (1.0 / THUMB_FPS)
                             enc_params = encode_params_live if is_live else encode_params_thumb
 
-                            target_mon = get_target_monitor(current_sct)
-                            raw_shot = current_sct.grab(target_mon)
-                            img = np.array(raw_shot)
-                            del raw_shot
-                            if img.shape[2] == 4:
-                                img = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
-                            if img.shape[1] != target_w or img.shape[0] != target_h:
-                                frame = cv2.resize(img, (target_w, target_h), interpolation=cv2.INTER_LINEAR)
-                            else:
-                                frame = img
+                            try:
+                                desk_name, switched = switch_thread_to_input_desktop()
+                                if desk_name != current_desktop_name:
+                                    current_desktop_name = desk_name
+                                if local_sct is None or switched or desk_name != last_desk:
+                                    if local_sct is not None:
+                                        try: local_sct.close()
+                                        except Exception: pass
+                                    local_sct = mss.mss()
+                                    last_desk = desk_name
 
-                            if is_live or webrtc_pcs:
-                                with latest_frame_lock:
-                                    latest_frame_bgr = frame
+                                target_mon = get_target_monitor(local_sct)
+                                raw_shot = local_sct.grab(target_mon)
+                                img = np.array(raw_shot)
+                                del raw_shot
+                                if img.shape[2] == 4:
+                                    img = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+                                if img.shape[1] != target_w or img.shape[0] != target_h:
+                                    frame = cv2.resize(img, (target_w, target_h), interpolation=cv2.INTER_LINEAR)
+                                else:
+                                    frame = img
 
-                            _, jpeg = cv2.imencode('.jpg', frame, enc_params)
-                            packet = header_bytes + jpeg.tobytes()
+                                if is_live or webrtc_pcs:
+                                    with latest_frame_lock:
+                                        latest_frame_bgr = frame
 
-                            await ws.send(packet)
-                            consecutive_errs = 0
-                            frame_counter += 1
-                            if frame_counter >= 600:
-                                frame_counter = 0
-                                gc.collect()
+                                _, jpeg = cv2.imencode('.jpg', frame, enc_params)
+                                packet = header_bytes + jpeg.tobytes()
+                                try:
+                                    frame_q.put_nowait(packet)
+                                except queue.Full:
+                                    try: frame_q.get_nowait()
+                                    except Exception: pass
+                                    try: frame_q.put_nowait(packet)
+                                    except Exception: pass
+
+                                frame_counter += 1
+                                if frame_counter >= 600:
+                                    frame_counter = 0
+                                    gc.collect()
+                            except Exception:
+                                if local_sct is not None:
+                                    try: local_sct.close()
+                                    except Exception: pass
+                                    local_sct = None
+                                auto_attach_console()
+                                time.sleep(0.35)
+                                continue
 
                             elapsed = time.perf_counter() - t_start
                             sleep_time = max(0.001, interval - elapsed)
-                            await asyncio.sleep(sleep_time)
-                        except (asyncio.CancelledError, websockets.exceptions.ConnectionClosed):
-                            raise
-                        except Exception as e:
-                            consecutive_errs += 1
-                            if consecutive_errs == 1 or consecutive_errs % 10 == 0:
-                                auto_attach_console()
-                            try:
-                                current_sct.close()
-                            except Exception:
-                                pass
-                            await asyncio.sleep(0.5)
-                            try:
-                                current_sct = mss.mss()
-                            except Exception:
-                                pass
+                            time.sleep(sleep_time)
+
+                        if local_sct is not None:
+                            try: local_sct.close()
+                            except Exception: pass
+
+                    cap_thread = threading.Thread(target=capture_worker, daemon=True, name="FleetDeck-Capture")
+                    cap_thread.start()
+                    try:
+                        while True:
+                            if stream_mode == "idle":
+                                await stream_wake_event.wait()
+                                continue
+                            pkt = await loop.run_in_executor(None, frame_q.get)
+                            if pkt:
+                                await ws.send(pkt)
+                    finally:
+                        stop_cap.set()
+                        try: frame_q.put_nowait(None)
+                        except Exception: pass
 
                 async def telemetry_loop():
+                    global current_desktop_name
                     while True:
                         await asyncio.sleep(1.5)
                         cpu = psutil.cpu_percent()
                         ram = psutil.virtual_memory().percent
+                        if user32:
+                            current_desktop_name = get_active_input_desktop_name()
                         await ws.send(json.dumps({
                             "type": "telemetry",
                             "cpu": cpu,
-                            "ram": ram
+                            "ram": ram,
+                            "elevated": elevated_flag,
+                            "desktop": current_desktop_name
                         }))
 
                 pty_session = None
@@ -883,7 +1048,7 @@ async def agent_main():
                     while True:
                         await asyncio.sleep(1.0)
                         if held_keys and (time.time() - last_input_time > 2.5):
-                            release_all_modifiers()
+                            enqueue_input("reset", None)
                         if stream_mode == "live" and user32:
                             try:
                                 seq = user32.GetClipboardSequenceNumber()
@@ -918,30 +1083,29 @@ async def agent_main():
                                 execute_system_action(action, param)
 
                             elif msg_type == "input_mouse":
-                                inject_mouse_event(
-                                    action=data.get("action", "move"),
-                                    norm_x=data.get("x", 0),
-                                    norm_y=data.get("y", 0),
-                                    button=data.get("button", 0),
-                                    delta_y=data.get("deltaY", 0)
-                                )
+                                enqueue_input("mouse", (
+                                    data.get("action", "move"),
+                                    data.get("x", 0),
+                                    data.get("y", 0),
+                                    data.get("button", 0),
+                                    data.get("deltaY", 0)
+                                ))
 
                             elif msg_type == "input_key":
-                                inject_key_event(
-                                    action=data.get("action", "down"),
-                                    key=data.get("key", ""),
-                                    code=data.get("code", "")
-                                )
+                                enqueue_input("key", (
+                                    data.get("action", "down"),
+                                    data.get("key", ""),
+                                    data.get("code", "")
+                                ))
 
                             elif msg_type == "input_reset":
-                                release_all_modifiers()
+                                enqueue_input("reset", None)
 
                             elif msg_type == "input_macro":
-                                macro_name = data.get("macro", "")
-                                inject_macro(macro_name)
+                                enqueue_input("macro", data.get("macro", ""))
 
                             elif msg_type == "input_text":
-                                inject_text_input(data.get("text", ""))
+                                enqueue_input("text", data.get("text", ""))
 
                             elif msg_type == "clipboard_set":
                                 set_clipboard_text(data.get("text", ""))
@@ -1061,12 +1225,220 @@ async def agent_main():
                     webrtc_pcs.clear()
 
         except Exception as e:
-            release_all_modifiers()
+            enqueue_input("reset", None)
             print(f"[FleetDeck Agent] Connection state ({e}). Reconnecting in 3s...")
             await asyncio.sleep(3)
 
+# ----------------------------------------------------
+# LocalSystem SCM Service Orchestrator (Session-Aware Worker Spawner)
+# ----------------------------------------------------
+SERVICE_NAME = "FleetDeckElevation"
+
+def _spawn_elevated_worker_in_session(session_id: int):
+    """Duplicates the LocalSystem primary token for session_id and launches interactive agent worker."""
+    if not advapi32 or not kernel32:
+        return None
+    TOKEN_ALL_ACCESS = 0xF01FF
+    SecurityImpersonation = 2
+    TokenPrimary = 1
+    TokenSessionId = 12
+    CREATE_NO_WINDOW = 0x08000000
+    CREATE_UNICODE_ENVIRONMENT = 0x0400
+
+    class STARTUPINFOW(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR),
+            ("lpDesktop", wintypes.LPWSTR), ("lpTitle", wintypes.LPWSTR),
+            ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD),
+            ("dwXSize", wintypes.DWORD), ("dwYSize", wintypes.DWORD),
+            ("dwXCountChars", wintypes.DWORD), ("dwYCountChars", wintypes.DWORD),
+            ("dwFillAttribute", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+            ("wShowWindow", wintypes.WORD), ("cbReserved2", wintypes.WORD),
+            ("lpReserved2", ctypes.POINTER(ctypes.c_byte)),
+            ("hStdInput", wintypes.HANDLE), ("hStdOutput", wintypes.HANDLE), ("hStdError", wintypes.HANDLE),
+        ]
+
+    class PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE),
+            ("dwProcessId", wintypes.DWORD), ("dwThreadId", wintypes.DWORD),
+        ]
+
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.DuplicateTokenEx.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    advapi32.CreateProcessAsUserW.argtypes = [
+        wintypes.HANDLE, wintypes.LPWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p,
+        wintypes.BOOL, wintypes.DWORD, ctypes.c_void_p, wintypes.LPWSTR,
+        ctypes.POINTER(STARTUPINFOW), ctypes.POINTER(PROCESS_INFORMATION)
+    ]
+
+    h_token = wintypes.HANDLE()
+    h_dup = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), TOKEN_ALL_ACCESS, ctypes.byref(h_token)):
+        return None
+    try:
+        if not advapi32.DuplicateTokenEx(h_token, TOKEN_ALL_ACCESS, None, SecurityImpersonation, TokenPrimary, ctypes.byref(h_dup)):
+            return None
+        sid = wintypes.DWORD(session_id)
+        if not advapi32.SetTokenInformation(h_dup, TokenSessionId, ctypes.byref(sid), ctypes.sizeof(sid)):
+            kernel32.CloseHandle(h_dup)
+            return None
+
+        si = STARTUPINFOW()
+        si.cb = ctypes.sizeof(STARTUPINFOW)
+        si.lpDesktop = "winsta0\\default"
+        si.dwFlags = 0x00000001
+        si.wShowWindow = 0
+        pi = PROCESS_INFORMATION()
+
+        script_path = os.path.abspath(__file__)
+        cmd = f'"{sys.executable}" "{script_path}" --elevated --hub "{HUB_URL}" --token "{AGENT_TOKEN}"'
+        cmd_buf = ctypes.create_unicode_buffer(cmd)
+        flags = CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT
+        ok = advapi32.CreateProcessAsUserW(
+            h_dup, None, cmd_buf, None, None, False, flags, None, os.path.dirname(script_path),
+            ctypes.byref(si), ctypes.byref(pi)
+        )
+        kernel32.CloseHandle(h_dup)
+        if not ok:
+            return None
+        kernel32.CloseHandle(pi.hThread)
+        return pi.hProcess
+    finally:
+        kernel32.CloseHandle(h_token)
+
+def _service_worker_loop(stop_event: threading.Event):
+    """Keeps one elevated interactive agent alive inside the active console session."""
+    if not kernel32:
+        return
+    kernel32.WTSGetActiveConsoleSessionId.argtypes = []
+    kernel32.WTSGetActiveConsoleSessionId.restype = wintypes.DWORD
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+
+    # Enable SoftwareSASGeneration policy so SendSAS(False) is permitted for Ctrl+Alt+Del
+    try:
+        subprocess.run(
+            ["reg", "add", r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+             "/v", "SoftwareSASGeneration", "/t", "REG_DWORD", "/d", "3", "/f"],
+            capture_output=True, timeout=5
+        )
+    except Exception:
+        pass
+
+    child_proc = None
+    active_sid = None
+
+    while not stop_event.is_set():
+        sid = kernel32.WTSGetActiveConsoleSessionId()
+        child_alive = False
+        if child_proc:
+            if kernel32.WaitForSingleObject(child_proc, 0) == 0x00000102:  # WAIT_TIMEOUT
+                child_alive = True
+            else:
+                kernel32.CloseHandle(child_proc)
+                child_proc = None
+
+        if sid != 0xFFFFFFFF:
+            if child_proc and sid != active_sid:
+                try: kernel32.TerminateProcess(child_proc, 0)
+                except Exception: pass
+                kernel32.CloseHandle(child_proc)
+                child_proc = None
+                child_alive = False
+
+            if not child_alive:
+                child_proc = _spawn_elevated_worker_in_session(sid)
+                active_sid = sid
+
+        stop_event.wait(1.5)
+
+    if child_proc:
+        try: kernel32.TerminateProcess(child_proc, 0)
+        except Exception: pass
+        kernel32.CloseHandle(child_proc)
+
+def run_windows_service():
+    """Registers and drives the native Windows SCM control dispatcher as LocalSystem."""
+    if platform.system() != "Windows" or not advapi32:
+        print("[FleetDeck Service] Only supported on Windows; starting agent directly.")
+        asyncio.run(agent_main())
+        return
+
+    SERVICE_WIN32_OWN_PROCESS = 0x10
+    SERVICE_START_PENDING = 0x02
+    SERVICE_RUNNING = 0x04
+    SERVICE_STOP_PENDING = 0x03
+    SERVICE_STOPPED = 0x01
+    SERVICE_ACCEPT_STOP = 0x01
+    SERVICE_ACCEPT_SHUTDOWN = 0x04
+    SERVICE_CONTROL_STOP = 0x01
+    SERVICE_CONTROL_SHUTDOWN = 0x05
+    NO_ERROR = 0
+
+    class SERVICE_STATUS(ctypes.Structure):
+        _fields_ = [
+            ("dwServiceType", wintypes.DWORD), ("dwCurrentState", wintypes.DWORD),
+            ("dwControlsAccepted", wintypes.DWORD), ("dwWin32ExitCode", wintypes.DWORD),
+            ("dwServiceSpecificExitCode", wintypes.DWORD), ("dwCheckPoint", wintypes.DWORD),
+            ("dwWaitHint", wintypes.DWORD),
+        ]
+
+    class SERVICE_TABLE_ENTRYW(ctypes.Structure):
+        _fields_ = [("lpServiceName", wintypes.LPWSTR), ("lpServiceProc", ctypes.c_void_p)]
+
+    SERVICE_MAIN_FN = ctypes.WINFUNCTYPE(None, wintypes.DWORD, ctypes.POINTER(wintypes.LPWSTR))
+    HANDLER_EX_FN = ctypes.WINFUNCTYPE(wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p)
+
+    advapi32.RegisterServiceCtrlHandlerExW.argtypes = [wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p]
+    advapi32.RegisterServiceCtrlHandlerExW.restype = wintypes.HANDLE
+    advapi32.SetServiceStatus.argtypes = [wintypes.HANDLE, ctypes.POINTER(SERVICE_STATUS)]
+    advapi32.SetServiceStatus.restype = wintypes.BOOL
+    advapi32.StartServiceCtrlDispatcherW.argtypes = [ctypes.POINTER(SERVICE_TABLE_ENTRYW)]
+    advapi32.StartServiceCtrlDispatcherW.restype = wintypes.BOOL
+
+    stop_event = threading.Event()
+    status = SERVICE_STATUS(SERVICE_WIN32_OWN_PROCESS, SERVICE_START_PENDING, 0, 0, 0, 0, 3000)
+    h_status_ref = [None]
+
+    def set_state(state, accepted=0, wait_hint=0):
+        status.dwCurrentState = state
+        status.dwControlsAccepted = accepted
+        status.dwWaitHint = wait_hint
+        if h_status_ref[0]:
+            advapi32.SetServiceStatus(h_status_ref[0], ctypes.byref(status))
+
+    @HANDLER_EX_FN
+    def ctrl_handler(control, event_type, event_data, context):
+        if control in (SERVICE_CONTROL_STOP, SERVICE_CONTROL_SHUTDOWN):
+            set_state(SERVICE_STOP_PENDING, 0, 3000)
+            stop_event.set()
+            return NO_ERROR
+        return NO_ERROR
+
+    @SERVICE_MAIN_FN
+    def service_main(argc, argv):
+        h_status_ref[0] = advapi32.RegisterServiceCtrlHandlerExW(SERVICE_NAME, ctypes.cast(ctrl_handler, ctypes.c_void_p), None)
+        if not h_status_ref[0]:
+            return
+        set_state(SERVICE_RUNNING, SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN)
+        _service_worker_loop(stop_event)
+        set_state(SERVICE_STOPPED)
+
+    table = (SERVICE_TABLE_ENTRYW * 2)(
+        SERVICE_TABLE_ENTRYW(SERVICE_NAME, ctypes.cast(service_main, ctypes.c_void_p)),
+        SERVICE_TABLE_ENTRYW(None, None),
+    )
+    if not advapi32.StartServiceCtrlDispatcherW(table):
+        print("[FleetDeck Service] Not invoked by SCM; falling back to agent_main.")
+        asyncio.run(agent_main())
+
 if __name__ == "__main__":
     try:
-        asyncio.run(agent_main())
+        if args.service:
+            run_windows_service()
+        else:
+            asyncio.run(agent_main())
     except KeyboardInterrupt:
         print("\n[FleetDeck Agent] Stopped by user.")
