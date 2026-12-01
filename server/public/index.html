@@ -4656,7 +4656,7 @@
             if (!currentUser || currentUser.role !== 'admin') return;
 
             try {
-                const uRes = await fetch('/api/admin/users', { headers: { 'Authorization': `Bearer ${sessionToken}` } });
+                const uRes = await fetch('/api/admin/users', { cache: 'no-store', headers: { 'Authorization': `Bearer ${sessionToken}` } });
                 if (uRes.ok) {
                     const data = await uRes.json();
                     renderUsersTable(data.users);
@@ -4735,7 +4735,7 @@
                     return;
                 }
                 showToast('User Deleted', 'Account removed and sessions revoked', 'success');
-                loadAdminData();
+                await loadAdminData();
             } catch (e) {
                 showToast('Error', 'Network error deleting user', 'error');
             }
