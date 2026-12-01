@@ -853,7 +853,7 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // ----------------------------------------------------
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
-const CURRENT_AGENT_VERSION = "2.10.1";
+const CURRENT_AGENT_VERSION = "2.10.2";
 const DEMO_DEVICE_ID = 'demo-workstation-01';
 const devicesFilePath = path.join(__dirname, 'devices.json');
 const deviceMetaFilePath = path.join(__dirname, 'device_meta.json');
