@@ -1725,10 +1725,15 @@
                 margin-bottom: 14px;
             }
             .pagination-container {
-                flex-wrap: wrap;
+                flex-direction: column;
+                align-items: center;
                 gap: 10px;
                 justify-content: center;
                 padding: 12px;
+            }
+            .pagination-actions {
+                flex-wrap: wrap;
+                justify-content: center;
             }
             .admin-card-header {
                 flex-wrap: wrap;
@@ -1736,7 +1741,8 @@
                 padding: 14px;
             }
             .admin-table th, .admin-table td {
-                padding: 10px 12px;
+                padding: 9px 10px;
+                font-size: 12px;
                 white-space: nowrap;
             }
             .auth-card {
@@ -2269,7 +2275,7 @@
                         <!-- Sub-tab 3: Audit Log -->
                         <div id="admin-tab-audit" class="admin-data-card" style="display: none;">
                             <div class="admin-card-header">
-                                <h3>Security Audit Log</h3>
+                                <h3>Audit Ledger</h3>
                                 <span style="font-size: 12px; color: var(--text-muted);">Real-time actor & command ledger</span>
                             </div>
                             <div class="table-scroll-wrap">
@@ -2289,7 +2295,7 @@
                             </div>
                             <div class="pagination-container" id="audit-pagination-bar" style="margin-top: 0; border: none; border-top: 1px solid var(--border-light); border-radius: 0; box-shadow: none;">
                                 <div class="pagination-info" id="audit-pagination-info">Showing 0 of 0 events</div>
-                                <div class="pagination-buttons" id="audit-pagination-buttons"></div>
+                                <div class="pagination-actions" id="audit-pagination-buttons"></div>
                             </div>
                         </div>
 
@@ -2705,7 +2711,7 @@
 
             hideAuthOverlay();
             initWebSocket();
-            switchView('fleet');
+            applyRouteFromLocation(true);
             lucide.createIcons();
         }
 
@@ -2740,7 +2746,53 @@
         // ----------------------------------------------------
         let activeAdminTab = 'users';
 
-        function switchView(viewName) {
+        function getRouteForPath(pathname) {
+            const p = (pathname || '/').replace(/\/+$/, '') || '/';
+            if (p === '/admin/devices') return { view: 'admin', tab: 'devices' };
+            if (p === '/admin/keys') return { view: 'admin', tab: 'tokens' };
+            if (p === '/admin/audit') return { view: 'admin', tab: 'audit' };
+            if (p === '/admin' || p === '/admin/team') return { view: 'admin', tab: 'users' };
+            return { view: 'fleet', tab: null };
+        }
+
+        function getPathForRoute(viewName, tabName) {
+            if (viewName === 'admin') {
+                const map = {
+                    users: '/admin/team',
+                    devices: '/admin/devices',
+                    tokens: '/admin/keys',
+                    audit: '/admin/audit'
+                };
+                return map[tabName] || '/admin/team';
+            }
+            return '/fleet';
+        }
+
+        function syncBrowserPath(viewName, tabName, replace = false) {
+            const targetPath = getPathForRoute(viewName, tabName);
+            if (window.location.pathname !== targetPath && window.history) {
+                const method = replace ? 'replaceState' : 'pushState';
+                window.history[method]({ viewName, tabName }, '', targetPath);
+            }
+        }
+
+        function applyRouteFromLocation(replace = false) {
+            const route = getRouteForPath(window.location.pathname);
+            if (route.view === 'admin') {
+                activeAdminTab = route.tab || 'users';
+                switchView('admin', false);
+                syncBrowserPath('admin', activeAdminTab, replace);
+            } else {
+                switchView('fleet', false);
+                syncBrowserPath('fleet', null, replace);
+            }
+        }
+
+        window.addEventListener('popstate', () => {
+            if (currentUser) applyRouteFromLocation(true);
+        });
+
+        function switchView(viewName, pushUrl = true) {
             toggleMobileSidebar(false);
             currentView = viewName;
             document.getElementById('nav-fleet').classList.remove('active');
@@ -2755,6 +2807,7 @@
                 document.getElementById('nav-fleet').classList.add('active');
                 document.getElementById('view-fleet').style.display = 'block';
                 document.getElementById('breadcrumb-current').textContent = 'Machines & Fleet';
+                if (pushUrl) syncBrowserPath('fleet', null, false);
             } else if (viewName === 'admin') {
                 document.getElementById('nav-admin').classList.add('active');
                 document.getElementById('view-admin').style.display = 'block';
@@ -2765,10 +2818,11 @@
                     document.getElementById('admin-access-denied').style.display = 'none';
                     if (adminSubmenu) adminSubmenu.classList.add('open');
                     loadAdminData();
-                    switchAdminTab(activeAdminTab);
+                    switchAdminTab(activeAdminTab, pushUrl);
                 } else {
                     document.getElementById('admin-access-granted').style.display = 'none';
                     document.getElementById('admin-access-denied').style.display = 'flex';
+                    if (pushUrl) syncBrowserPath('admin', activeAdminTab, false);
                 }
             }
             lucide.createIcons();
@@ -2778,7 +2832,7 @@
         // ----------------------------------------------------
         // Admin Panel Subtabs & Data Loading
         // ----------------------------------------------------
-        function switchAdminTab(tabName) {
+        function switchAdminTab(tabName, pushUrl = true) {
             activeAdminTab = tabName;
             const tabLabels = {
                 users: 'Team & Technicians',
@@ -2815,6 +2869,7 @@
                 const crumbEl = document.getElementById('breadcrumb-current');
                 if (titleEl && tabLabels[tabName]) titleEl.textContent = tabLabels[tabName];
                 if (crumbEl && tabLabels[tabName]) crumbEl.textContent = `Admin / ${tabLabels[tabName]}`;
+                if (pushUrl) syncBrowserPath('admin', tabName, false);
             }
 
             lucide.createIcons();

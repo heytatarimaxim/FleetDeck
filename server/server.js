@@ -840,6 +840,12 @@ app.delete('/api/admin/devices/:id', authMiddleware, adminOnlyMiddleware, (req, 
     res.json({ success: true, deletedId: id });
 });
 
+// SPA UI routes so direct loads and page refreshes preserve route paths
+const uiRoutes = ['/', '/fleet', '/admin', '/admin/team', '/admin/devices', '/admin/keys', '/admin/audit'];
+app.get(uiRoutes, (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
 // ----------------------------------------------------
 // WebSocket Hub & Streaming Engine
 // ----------------------------------------------------
