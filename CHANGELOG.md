@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.10.4
+- Added DXGI Desktop Duplication capture (`dxcam` / `bettercam` with `mss` fallback) on `Default` desktop.
+- Added frame diffing (skip identical frames with 2s keepalive) and adaptive FPS/JPEG quality (drops to 4 FPS / lower quality when static, snaps back on motion or input).
+- Added WebRTC `H264` / `VP8` codec preference, self-healing capture thread watchdog, and virtual-desktop multi-monitor mouse coordinate mapping.
+- Disabled remote-to-local clipboard sync (`clipboard_update` / `Pull from PC`) so only local-to-remote clipboard sync remains.
+
+## v2.10.3
+- Eliminated `Ctrl+H` dialog startup lag by pre-warming `tkinter` and replacing blocking `gethostbyname()` with a fast UDP socket lookup.
+- Throttled input-desktop polling in the `Ctrl+H` hotkey loop and suppressed PowerShell CLIXML progress output (`$ProgressPreference = 'SilentlyContinue'`) in `/scripts`.
+- Tightened WebSocket open/close/ping timeouts in `agent/agent.py` for faster auto-reconnect after hub restarts.
+
+## v2.10.2
+- Added per-profile SMTP purposes (`Onboarding`, `Health Alerts`, `Tickets`) in `/admin/alerts` and `getSmtpProfileForTask()`.
+- Implemented `deleteUser()` with `showCustomConfirm()` and `cache: 'no-store'` refresh in `/admin/users`.
+- Cleared `/scripts` execution output on page refresh while keeping run history selectable.
+
 ## v2.10.1
 - Redesigned Windows desktop popups (`Ctrl+H` Help Request, ticket confirmation toast, ticket reply notifications, and live support chat) to match FleetDeck's light card theme with Win11 DWM / Win10 rounded corners, bubble threads, priority pills, and taskbar work-area anchoring.
 
