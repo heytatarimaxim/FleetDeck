@@ -1636,12 +1636,15 @@ def start_help_hotkey_listener():
         switch_thread_to_input_desktop()
         registered = bool(user32.RegisterHotKey(None, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_H))
         msg = MSG()
+        tick = 0
         while True:
-            desk, changed = switch_thread_to_input_desktop()
-            if changed or (not registered and desk == "Default"):
-                try: user32.UnregisterHotKey(None, HOTKEY_ID)
-                except Exception: pass
-                registered = bool(user32.RegisterHotKey(None, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_H))
+            tick += 1
+            if tick % 25 == 0 or not registered:
+                desk, changed = switch_thread_to_input_desktop()
+                if changed or (not registered and desk == "Default"):
+                    try: user32.UnregisterHotKey(None, HOTKEY_ID)
+                    except Exception: pass
+                    registered = bool(user32.RegisterHotKey(None, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_H))
 
             while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
                 if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
