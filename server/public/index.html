@@ -183,6 +183,11 @@
             margin-top: 0;
         }
 
+        button, a, [onclick], .nav-link, .nav-sublink {
+            -webkit-tap-highlight-color: transparent;
+            outline: none;
+        }
+
         .nav-link {
             display: flex;
             align-items: center;
@@ -195,6 +200,7 @@
             font-weight: 500;
             text-decoration: none;
             cursor: pointer;
+            user-select: none;
             transition: all 0.15s ease;
         }
 
@@ -227,6 +233,7 @@
         }
 
         .nav-chevron {
+            margin-left: auto;
             width: 14px !important;
             height: 14px !important;
             color: var(--text-subtle);
@@ -240,18 +247,29 @@
         }
 
         .nav-submenu {
+            position: relative;
             display: flex;
             flex-direction: column;
             gap: 2px;
-            margin: 0 0 0 20px;
-            padding-left: 12px;
-            border-left: 1.5px solid #E2E8F0;
+            margin: 0 0 0 18px;
+            padding-left: 18px;
             max-height: 0;
             opacity: 0;
             overflow: hidden;
             pointer-events: none;
             transform: translateY(-4px);
             transition: max-height 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, margin 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .nav-submenu::before {
+            content: '';
+            position: absolute;
+            left: 5px;
+            top: 4px;
+            bottom: 4px;
+            width: 1.5px;
+            background: #E2E8F0;
+            border-radius: 2px;
         }
 
         .nav-submenu.open {
@@ -305,14 +323,14 @@
         .nav-sublink.active::before {
             content: '';
             position: absolute;
-            left: -13.5px;
+            left: -15.25px;
             top: 50%;
             transform: translateY(-50%);
             width: 6px;
             height: 6px;
             border-radius: 50%;
             background: var(--brand-primary);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+            box-shadow: 0 0 0 2.5px rgba(37, 99, 235, 0.18);
         }
 
         .nav-sublink svg {
@@ -1983,7 +2001,6 @@
                     <a class="nav-link" id="nav-admin" onclick="switchView('admin')">
                         <i data-lucide="shield-alert"></i>
                         <span>Admin</span>
-                        <span class="admin-badge-pill" id="sidebar-admin-pill">Admin</span>
                         <i data-lucide="chevron-right" class="nav-chevron"></i>
                     </a>
                     <div class="nav-submenu" id="admin-sidebar-submenu">
@@ -2670,19 +2687,16 @@
             
             const roleEl = document.getElementById('sidebar-role-text');
             const roleTag = document.getElementById('sidebar-role');
-            const adminPill = document.getElementById('sidebar-admin-pill');
             const avatarEl = document.getElementById('sidebar-avatar');
 
             if (user.role === 'admin') {
                 roleEl.textContent = 'Administrator';
                 roleTag.className = 'user-role-tag';
                 avatarEl.className = 'user-avatar';
-                adminPill.style.display = 'inline-block';
             } else {
                 roleEl.textContent = 'Technician';
                 roleTag.className = 'user-role-tag tech-role';
                 avatarEl.className = 'user-avatar tech';
-                adminPill.style.display = 'none';
             }
 
             hideAuthOverlay();
