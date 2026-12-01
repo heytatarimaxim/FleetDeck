@@ -3778,6 +3778,24 @@
                                             <input type="text" id="smtp-from-input" class="meta-input" placeholder="Same as Username if blank">
                                         </div>
                                     </div>
+                                    <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding: 8px 12px; background:#F8FAFC; border:1px solid var(--border-light); border-radius:8px;">
+                                        <span style="font-size:12px; font-weight:700; color:var(--text-secondary);">Purposes:</span>
+                                        <label class="fd-switch" style="font-size:12px; font-weight:600; color:var(--text-primary);">
+                                            <input type="checkbox" id="smtp-purpose-onboarding" checked>
+                                            <span class="fd-switch-track"></span>
+                                            <span>User Onboarding</span>
+                                        </label>
+                                        <label class="fd-switch" style="font-size:12px; font-weight:600; color:var(--text-primary);">
+                                            <input type="checkbox" id="smtp-purpose-alerts" checked>
+                                            <span class="fd-switch-track"></span>
+                                            <span>Health Alerts</span>
+                                        </label>
+                                        <label class="fd-switch" style="font-size:12px; font-weight:600; color:var(--text-primary);">
+                                            <input type="checkbox" id="smtp-purpose-tickets" checked>
+                                            <span class="fd-switch-track"></span>
+                                            <span>Help Desk Tickets</span>
+                                        </label>
+                                    </div>
                                     <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
                                         <label class="fd-switch" style="font-size:12.5px; font-weight:600; color:var(--text-secondary);">
                                             <input type="checkbox" id="smtp-secure-toggle">
@@ -7951,11 +7969,16 @@
                 box.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted);">No SMTP profiles saved yet. Add one below.</div>';
                 return;
             }
-            box.innerHTML = smtpProfilesList.map(p => `
+            box.innerHTML = smtpProfilesList.map(p => {
+                const pList = Array.isArray(p.purposes) ? p.purposes : [];
+                const pLabels = { onboarding: 'Onboarding', alerts: 'Health Alerts', tickets: 'Tickets' };
+                const pHtml = pList.map(k => `<span class="script-cat-pill" style="margin-right:4px;">${escapeHtml(pLabels[k] || k)}</span>`).join('');
+                return `
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; background:#F8FAFC; border:1px solid var(--border-light); border-radius:8px;">
                     <div style="min-width:0;">
                         <div style="font-size:13px; font-weight:700; color:var(--text-primary);">${escapeHtml(p.name)}</div>
-                        <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(p.host)}:${p.port} • ${escapeHtml(p.user || 'no-auth')} ${p.secure ? '(TLS 465)' : ''}</div>
+                        <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">${escapeHtml(p.host)}:${p.port} • ${escapeHtml(p.user || 'no-auth')} ${p.secure ? '(TLS 465)' : ''}</div>
+                        <div>${pHtml || '<span style="font-size:11px; color:var(--text-muted);">No purposes selected</span>'}</div>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
                         <button type="button" class="btn-icon-action" onclick="sendTestAlertEmail('${escapeHtml(p.id)}')" title="Send Test Email">Test</button>
@@ -7963,7 +7986,8 @@
                         <button type="button" class="btn-icon-action power-action" onclick="deleteSmtpProfile('${escapeHtml(p.id)}')" title="Delete"><i data-lucide="trash-2" style="width:12px;height:12px;"></i></button>
                     </div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
             lucide.createIcons();
         }
 
@@ -7978,6 +8002,9 @@
             document.getElementById('smtp-pass-input').value = '';
             document.getElementById('smtp-from-input').value = '';
             document.getElementById('smtp-secure-toggle').checked = false;
+            document.getElementById('smtp-purpose-onboarding').checked = true;
+            document.getElementById('smtp-purpose-alerts').checked = true;
+            document.getElementById('smtp-purpose-tickets').checked = true;
             document.getElementById('smtp-name-input').focus();
         }
 
@@ -7994,9 +8021,17 @@
             document.getElementById('smtp-pass-input').value = p.hasPass ? '********' : '';
             document.getElementById('smtp-from-input').value = p.from || '';
             document.getElementById('smtp-secure-toggle').checked = Boolean(p.secure);
+            const purp = Array.isArray(p.purposes) ? p.purposes : ['onboarding', 'alerts', 'tickets'];
+            document.getElementById('smtp-purpose-onboarding').checked = purp.includes('onboarding');
+            document.getElementById('smtp-purpose-alerts').checked = purp.includes('alerts');
+            document.getElementById('smtp-purpose-tickets').checked = purp.includes('tickets');
         }
 
         async function saveSmtpProfile() {
+            const purposes = [];
+            if (document.getElementById('smtp-purpose-onboarding').checked) purposes.push('onboarding');
+            if (document.getElementById('smtp-purpose-alerts').checked) purposes.push('alerts');
+            if (document.getElementById('smtp-purpose-tickets').checked) purposes.push('tickets');
             const payload = {
                 name: document.getElementById('smtp-name-input').value.trim() || 'SMTP Profile',
                 host: document.getElementById('smtp-host-input').value.trim(),
@@ -8004,7 +8039,8 @@
                 user: document.getElementById('smtp-user-input').value.trim(),
                 pass: document.getElementById('smtp-pass-input').value,
                 from: document.getElementById('smtp-from-input').value.trim(),
-                secure: document.getElementById('smtp-secure-toggle').checked
+                secure: document.getElementById('smtp-secure-toggle').checked,
+                purposes
             };
             if (!payload.host) {
                 showAlertConfigBanner('SMTP Host is required.', true);

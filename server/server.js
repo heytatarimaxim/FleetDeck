@@ -944,6 +944,8 @@ const deviceAlertState = new Map(); // deviceId -> { cpuStreak, ramStreak, lastT
 
 function getSmtpProfileForTask(taskKey) {
     const profiles = Array.isArray(alertsConfig.smtpProfiles) ? alertsConfig.smtpProfiles : [];
+    const byPurpose = profiles.find(p => p.host && Array.isArray(p.purposes) && p.purposes.includes(taskKey));
+    if (byPurpose) return byPurpose;
     const routeId = alertsConfig.smtpRoutes && alertsConfig.smtpRoutes[taskKey];
     if (routeId) {
         const hit = profiles.find(p => p.id === routeId);
@@ -994,7 +996,8 @@ function loadAlertsFromDisk() {
                 secure: Boolean(alertsConfig.smtp.secure),
                 user: alertsConfig.smtp.user || '',
                 pass: alertsConfig.smtp.pass || '',
-                from: alertsConfig.smtp.from || ''
+                from: alertsConfig.smtp.from || '',
+                purposes: ['onboarding', 'alerts', 'tickets']
             });
             alertsConfig.smtpRoutes = {
                 onboarding: alertsConfig.smtpRoutes.onboarding || defId,
@@ -2121,7 +2124,8 @@ app.get('/api/admin/alerts/config', authMiddleware, adminOnlyMiddleware, (req, r
         secure: Boolean(p.secure),
         user: p.user,
         hasPass: Boolean(p.pass),
-        from: p.from || ''
+        from: p.from || '',
+        purposes: Array.isArray(p.purposes) ? p.purposes : ['onboarding', 'alerts', 'tickets']
     }));
     res.json({
         config: {
@@ -2162,11 +2166,14 @@ app.put('/api/admin/alerts/config', authMiddleware, adminOnlyMiddleware, (req, r
     res.json({ success: true });
 });
 
+const ALLOWED_SMTP_PURPOSES = new Set(['onboarding', 'alerts', 'tickets']);
+
 app.post('/api/admin/smtp', authMiddleware, adminOnlyMiddleware, (req, res) => {
     const b = req.body || {};
     const name = sanitizeHeaderVal(b.name || 'SMTP Profile').slice(0, 60) || 'SMTP Profile';
     const host = sanitizeHeaderVal(b.host).slice(0, 120);
     if (!host) return res.status(400).json({ error: 'SMTP host is required' });
+    const purposes = Array.isArray(b.purposes) ? b.purposes.filter(x => ALLOWED_SMTP_PURPOSES.has(x)) : ['onboarding', 'alerts', 'tickets'];
     const prof = {
         id: 'SMTP-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
         name,
@@ -2175,7 +2182,8 @@ app.post('/api/admin/smtp', authMiddleware, adminOnlyMiddleware, (req, res) => {
         secure: Boolean(b.secure),
         user: sanitizeHeaderVal(b.user).slice(0, 160),
         pass: typeof b.pass === 'string' && b.pass !== '********' ? b.pass : '',
-        from: sanitizeHeaderVal(b.from).slice(0, 160)
+        from: sanitizeHeaderVal(b.from).slice(0, 160),
+        purposes
     };
     alertsConfig.smtpProfiles.push(prof);
     if (alertsConfig.smtpProfiles.length === 1) {
@@ -2196,6 +2204,7 @@ app.put('/api/admin/smtp/:id', authMiddleware, adminOnlyMiddleware, (req, res) =
     if (b.secure !== undefined) prof.secure = Boolean(b.secure);
     if (b.user !== undefined) prof.user = sanitizeHeaderVal(b.user).slice(0, 160);
     if (b.from !== undefined) prof.from = sanitizeHeaderVal(b.from).slice(0, 160);
+    if (Array.isArray(b.purposes)) prof.purposes = b.purposes.filter(x => ALLOWED_SMTP_PURPOSES.has(x));
     if (b.clearPass) prof.pass = '';
     else if (typeof b.pass === 'string' && b.pass && b.pass !== '********') prof.pass = b.pass;
     saveAlertsConfigToDisk();
