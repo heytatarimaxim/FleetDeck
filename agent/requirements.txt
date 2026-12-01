@@ -1,0 +1,11 @@
+mss>=9.0.0
+opencv-python>=4.8.0
+psutil>=5.9.0
+websockets>=12.0
+numpy>=1.24.0
+# Optional WASAPI loopback audio streaming:
+soundcard>=0.4.2
+cffi>=1.15.0
+# Optional hardware-accelerated WebRTC H.264 video pipeline:
+# aiortc>=1.6.0
+# av>=11.0.0

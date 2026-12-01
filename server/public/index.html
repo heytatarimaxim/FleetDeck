@@ -1,0 +1,3604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FleetDeck — Enterprise Fleet Controller</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="/lucide.min.js"></script>
+    <style>
+        :root {
+            /* White Enterprise Palette */
+            --bg-canvas: #F8FAFC;
+            --bg-surface: #FFFFFF;
+            --bg-subtle: #F1F5F9;
+            --bg-tertiary: #E2E8F0;
+            
+            --border-light: #E2E8F0;
+            --border-focus: #2563EB;
+            
+            --text-primary: #0F172A;
+            --text-secondary: #475569;
+            --text-muted: #64748B;
+            --text-subtle: #94A3B8;
+            
+            --brand-primary: #2563EB;
+            --brand-primary-hover: #1D4ED8;
+            --brand-soft: #EFF6FF;
+            
+            --status-live: #10B981;
+            --status-live-bg: #ECFDF5;
+            --status-live-border: #A7F3D0;
+            
+            --status-warn: #F59E0B;
+            --status-crit: #EF4444;
+            --status-crit-bg: #FEF2F2;
+            
+            --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+            --shadow-float: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+            --shadow-dropdown: 0 10px 20px -5px rgba(15, 23, 42, 0.12), 0 4px 6px -2px rgba(15, 23, 42, 0.05);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        #app-root {
+            display: flex;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Sidebar */
+        aside.saas-sidebar {
+            width: 250px;
+            background: var(--bg-surface);
+            border-right: 1px solid var(--border-light);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 40;
+            user-select: none;
+            flex-shrink: 0;
+        }
+
+        .sidebar-header {
+            padding: 18px 18px 14px 18px;
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        .brand-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-logo-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #1D4ED8, #3B82F6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffffff;
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+        }
+
+        .brand-text h1 {
+            font-size: 15.5px;
+            font-weight: 800;
+            letter-spacing: -0.4px;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .badge-enterprise {
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: var(--brand-soft);
+            color: var(--brand-primary);
+            text-transform: uppercase;
+        }
+
+        .tenant-selector {
+            margin-top: 12px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: var(--bg-canvas);
+            border: 1px solid var(--border-light);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: border-color 0.15s ease;
+        }
+
+        .tenant-selector:hover {
+            border-color: var(--text-subtle);
+        }
+
+        .sidebar-nav {
+            padding: 14px 10px;
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+
+        .nav-category {
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: var(--text-subtle);
+            padding: 8px 10px 4px 10px;
+            margin-top: 6px;
+        }
+
+        .nav-category:first-of-type {
+            margin-top: 0;
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            margin-bottom: 2px;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 13.5px;
+            font-weight: 500;
+            text-decoration: none;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .nav-link:hover {
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+        }
+
+        .nav-link.active {
+            background: var(--brand-soft);
+            color: var(--brand-primary);
+            font-weight: 600;
+        }
+
+        .nav-link svg {
+            width: 18px;
+            height: 18px;
+            stroke-width: 1.75;
+        }
+
+        .admin-badge-pill {
+            margin-left: auto;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #FEF3C7;
+            color: #D97706;
+            text-transform: uppercase;
+        }
+
+        .sidebar-footer {
+            padding: 14px 16px;
+            border-top: 1px solid var(--border-light);
+            background: #FAFAFC;
+        }
+
+        .user-profile-card {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .user-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: #1E293B;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .user-avatar.tech {
+            background: #4F46E5;
+        }
+
+        .user-meta {
+            flex-grow: 1;
+            overflow: hidden;
+        }
+
+        .user-name {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .user-role-tag {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--brand-primary);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .user-role-tag.tech-role {
+            color: #7C3AED;
+        }
+
+        .btn-logout {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 6px;
+            border-radius: 6px;
+            transition: all 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-logout:hover {
+            color: var(--status-crit);
+            background: var(--status-crit-bg);
+        }
+
+        /* Topbar */
+        main.saas-viewport {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: var(--bg-canvas);
+        }
+
+        header.saas-topbar {
+            height: 60px;
+            background: var(--bg-surface);
+            border-bottom: 1px solid var(--border-light);
+            padding: 0 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .breadcrumbs {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        .breadcrumbs span.current {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .global-search {
+            position: relative;
+            display: flex;
+            align-items: center;
+            width: 320px;
+        }
+
+        .global-search input {
+            width: 100%;
+            height: 36px;
+            background: var(--bg-canvas);
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            padding: 0 40px 0 34px;
+            font-size: 13px;
+            font-family: inherit;
+            color: var(--text-primary);
+            transition: all 0.15s ease;
+        }
+
+        .global-search input:focus {
+            outline: none;
+            border-color: var(--brand-primary);
+            background: var(--bg-surface);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .global-search .search-icon {
+            position: absolute;
+            left: 10px;
+            color: var(--text-subtle);
+            pointer-events: none;
+        }
+
+        .global-search .shortcut-badge {
+            position: absolute;
+            right: 8px;
+            font-size: 10px;
+            font-weight: 600;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: var(--text-muted);
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .fleet-stat-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--bg-canvas);
+            border: 1px solid var(--border-light);
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .pulse-emerald {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--status-live);
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+            animation: pulse-ring 2s infinite ease-out;
+        }
+
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+            70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--brand-primary);
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .btn-primary:hover {
+            background: var(--brand-primary-hover);
+        }
+
+        .btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--bg-surface);
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border-light);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .btn-secondary:hover {
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+        }
+
+        .viewport-content {
+            flex-grow: 1;
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        /* ---------------------------------------------------- */
+        /* Custom White SaaS Dropdown Component                 */
+        /* ---------------------------------------------------- */
+        .custom-dropdown {
+            position: relative;
+            display: inline-block;
+            user-select: none;
+        }
+
+        .dropdown-trigger {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.15s ease;
+            box-shadow: var(--shadow-card);
+        }
+
+        .dropdown-trigger:hover {
+            border-color: #94A3B8;
+            color: var(--text-primary);
+        }
+
+        .dropdown-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            min-width: 190px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 10px;
+            box-shadow: var(--shadow-dropdown);
+            padding: 6px;
+            display: none;
+            flex-direction: column;
+            gap: 2px;
+            z-index: 50;
+        }
+
+        .dropdown-menu.open {
+            display: flex;
+        }
+
+        .dropdown-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.12s ease;
+        }
+
+        .dropdown-item:hover {
+            background: var(--bg-subtle);
+            color: var(--text-primary);
+        }
+
+        .dropdown-item.selected {
+            background: var(--brand-soft);
+            color: var(--brand-primary);
+            font-weight: 600;
+        }
+
+        .dropdown-item .check-icon {
+            width: 14px;
+            height: 14px;
+            opacity: 0;
+        }
+
+        .dropdown-item.selected .check-icon {
+            opacity: 1;
+        }
+
+        /* ---------------------------------------------------- */
+        /* Devices Grid: Exactly 3 Per Row & 6 Per Page          */
+        /* ---------------------------------------------------- */
+        .view-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .view-title-group h2 {
+            font-size: 19px;
+            font-weight: 800;
+            letter-spacing: -0.4px;
+            color: var(--text-primary);
+        }
+
+        .device-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 20px;
+        }
+
+        @media (max-width: 1200px) {
+            .device-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 768px) {
+            .device-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .device-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: var(--shadow-card);
+            display: flex;
+            flex-direction: column;
+            transition: border-color 0.15s ease;
+        }
+
+        .device-card:hover {
+            border-color: #CBD5E1;
+        }
+
+        .card-top {
+            padding: 14px 16px 10px 16px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            border-bottom: 1px solid #F1F5F9;
+        }
+
+        .host-info h3 {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .os-tag {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 5px;
+            background: var(--bg-subtle);
+            color: var(--text-secondary);
+        }
+
+        .host-ip {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            margin-top: 3px;
+        }
+
+        .status-badge-live {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            background: var(--status-live-bg);
+            color: #065F46;
+            border: 1px solid var(--status-live-border);
+            padding: 3px 8px;
+            border-radius: 20px;
+        }
+
+        /* Card Screen Box */
+        .card-screen-wrap {
+            position: relative;
+            background: #090D16;
+            aspect-ratio: 16 / 9;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        .card-screen-wrap canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .screen-hover-prompt {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 600;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+
+        .card-screen-wrap:hover .screen-hover-prompt {
+            opacity: 1;
+        }
+
+        /* Card Telemetry */
+        .card-telemetry {
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            border-bottom: 1px solid #F1F5F9;
+        }
+
+        .meter-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+        }
+
+        .meter-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .meter-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .progress-track {
+            height: 5px;
+            background: #E2E8F0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 3px;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: var(--brand-primary);
+            border-radius: 4px;
+            transition: width 0.3s ease;
+        }
+
+        .progress-bar-fill.cpu-bar {
+            background: linear-gradient(90deg, #2563EB, #3B82F6);
+        }
+
+        .progress-bar-fill.ram-bar {
+            background: linear-gradient(90deg, #059669, #10B981);
+        }
+
+        .progress-bar-fill.warn {
+            background: var(--status-warn) !important;
+        }
+
+        .progress-bar-fill.crit {
+            background: var(--status-crit) !important;
+        }
+
+        .card-actions {
+            padding: 10px 16px;
+            background: #FAFAFC;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .btn-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-icon-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.12s ease;
+        }
+
+        .btn-icon-action:hover {
+            border-color: #94A3B8;
+            color: var(--text-primary);
+        }
+
+        .btn-icon-action.primary {
+            background: var(--brand-soft);
+            color: var(--brand-primary);
+            border-color: #BFDBFE;
+        }
+
+        .btn-icon-action.primary:hover {
+            background: #DBEAFE;
+        }
+
+        /* Destructive Action Safeguards: Lock (Neutral), Restart (Amber), Power (Red) */
+        .btn-icon-action.lock-action:hover, .btn-icon-action.lock:hover {
+            background: #F1F5F9;
+            border-color: #94A3B8;
+            color: #0F172A;
+        }
+
+        .btn-icon-action.restart-action:hover, .btn-icon-action.reboot:hover, .btn-icon-action.warning:hover {
+            background: #FEF3C7 !important;
+            border-color: #FCD34D !important;
+            color: #D97706 !important;
+        }
+
+        .btn-icon-action.power-action:hover, .btn-icon-action.shutdown:hover, .btn-icon-action.danger:hover {
+            background: #FEE2E2 !important;
+            border-color: #FCA5A5 !important;
+            color: #DC2626 !important;
+        }
+
+        /* Pagination Controls (6/page) */
+        .pagination-container {
+            margin-top: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 10px;
+            padding: 12px 18px;
+        }
+
+        .pagination-info {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        .pagination-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-page {
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            border: 1px solid var(--border-light);
+            background: var(--bg-surface);
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.12s ease;
+        }
+
+        .btn-page:hover:not(:disabled) {
+            border-color: var(--brand-primary);
+            color: var(--brand-primary);
+        }
+
+        .btn-page.active {
+            background: var(--brand-primary);
+            color: #ffffff;
+            border-color: var(--brand-primary);
+        }
+
+        .btn-page:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        /* ---------------------------------------------------- */
+        /* Remote Console & Live Stream Inspector Modal         */
+        /* ---------------------------------------------------- */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.45);
+            z-index: 100;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .modal-overlay.open {
+            display: flex;
+        }
+
+        .inspector-window {
+            width: 100%;
+            max-width: 1400px;
+            height: 92vh;
+            background: var(--bg-surface);
+            border-radius: 14px;
+            box-shadow: var(--shadow-float);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid var(--border-light);
+        }
+
+        .inspector-topbar {
+            height: 52px;
+            background: #FFFFFF;
+            border-bottom: 1px solid var(--border-light);
+            padding: 0 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        .inspector-device-title {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        /* Remote Control Switch */
+        .btn-control-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid var(--border-light);
+            background: #F8FAFC;
+            color: var(--text-secondary);
+            transition: all 0.12s ease;
+        }
+
+        .btn-control-toggle.active {
+            background: #ECFDF5;
+            color: #065F46;
+            border-color: #A7F3D0;
+        }
+
+        .btn-control-toggle.active .control-dot {
+            background: #10B981;
+        }
+
+        .control-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #94A3B8;
+        }
+
+        .inspector-body {
+            display: flex;
+            flex-grow: 1;
+            overflow: hidden;
+            background: #090D16;
+        }
+
+        /* Big Canvas Screen Viewport (flex: 3.5) */
+        .stream-viewport {
+            flex: 3.5;
+            background: #000000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            border-right: 1px solid #1E293B;
+            outline: none;
+        }
+
+        .stream-canvas-holder {
+            position: relative;
+            max-width: 100%;
+            max-height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .stream-canvas-holder canvas {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            cursor: default;
+            display: block;
+        }
+
+        .stream-viewport.controlling .stream-canvas-holder canvas {
+            cursor: crosshair;
+        }
+
+        /* Hardware Accelerated Smooth Cursor Layer */
+        .remote-cursor-pointer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 14px;
+            height: 18px;
+            pointer-events: none;
+            z-index: 30;
+            display: none;
+            will-change: transform;
+        }
+
+        .remote-cursor-pointer svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
+        }
+
+        /* Compact PowerShell (flex: 1, max-width: 340px) */
+        .terminal-panel {
+            flex: 1;
+            min-width: 270px;
+            max-width: 340px;
+            background: #0B0F19;
+            display: flex;
+            flex-direction: column;
+            color: #F8FAFC;
+        }
+
+        .terminal-panel-header {
+            padding: 10px 14px;
+            background: #111827;
+            border-bottom: 1px solid #1F2937;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .terminal-output {
+            flex-grow: 1;
+            padding: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            line-height: 1.5;
+            overflow-y: auto;
+            color: #E2E8F0;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .terminal-input-bar {
+            padding: 10px 12px;
+            background: #111827;
+            border-top: 1px solid #1F2937;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .terminal-prompt-sym {
+            color: #38BDF8;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            font-size: 12px;
+        }
+
+        .terminal-input-bar input {
+            flex-grow: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #F8FAFC;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12.5px;
+        }
+
+        /* ---------------------------------------------------- */
+        /* Ultra-Fast Zero-Lag Custom Modal Dialog System        */
+        /* ---------------------------------------------------- */
+        #custom-dialog-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.4);
+            z-index: 300;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .custom-dialog-card {
+            width: 100%;
+            max-width: 400px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: var(--shadow-float);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .dialog-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .dialog-icon-box {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .dialog-icon-box.danger {
+            background: var(--status-crit-bg);
+            color: var(--status-crit);
+        }
+
+        .dialog-icon-box.warning {
+            background: #FEF3C7;
+            color: #D97706;
+        }
+
+        .dialog-icon-box.info {
+            background: var(--brand-soft);
+            color: var(--brand-primary);
+        }
+
+        .dialog-title-text h3 {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .dialog-message {
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        .dialog-input-wrap {
+            margin-top: 2px;
+        }
+
+        .dialog-input-wrap input {
+            width: 100%;
+            height: 36px;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            padding: 0 12px;
+            font-size: 13px;
+            font-family: inherit;
+            color: var(--text-primary);
+            outline: none;
+        }
+
+        .dialog-input-wrap input:focus {
+            border-color: var(--brand-primary);
+        }
+
+        .dialog-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        /* ---------------------------------------------------- */
+        /* Section 2: Admin Panel View (/admin)                 */
+        /* ---------------------------------------------------- */
+        .admin-panel-container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .access-denied-box {
+            background: var(--bg-surface);
+            border: 1px solid #FECACA;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: var(--shadow-card);
+        }
+
+        .access-denied-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: var(--status-crit-bg);
+            color: var(--status-crit);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 14px;
+        }
+
+        .admin-subnav {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 1px solid var(--border-light);
+            padding-bottom: 12px;
+        }
+
+        .admin-subnav-btn {
+            background: none;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.12s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .admin-subnav-btn.active {
+            background: var(--bg-surface);
+            color: var(--brand-primary);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--border-light);
+        }
+
+        .admin-data-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            box-shadow: var(--shadow-card);
+            overflow: hidden;
+        }
+
+        .admin-card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-light);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .admin-card-header h3 {
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .admin-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 13px;
+        }
+
+        .admin-table th {
+            background: #F8FAFC;
+            padding: 11px 20px;
+            font-weight: 600;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-light);
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.5px;
+        }
+
+        .admin-table td {
+            padding: 12px 20px;
+            border-bottom: 1px solid #F1F5F9;
+            color: var(--text-secondary);
+        }
+
+        .admin-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .admin-table tr:hover td {
+            background: #FAFAFC;
+        }
+
+        .code-snippet-box {
+            background: #090D16;
+            color: #F8FAFC;
+            padding: 14px;
+            border-radius: 8px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            overflow-x: auto;
+            margin-top: 10px;
+            border: 1px solid #1E293B;
+        }
+
+        /* ---------------------------------------------------- */
+        /* Authentication Screen                                */
+        /* ---------------------------------------------------- */
+        #auth-overlay {
+            position: fixed;
+            inset: 0;
+            background: #F8FAFC;
+            background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+            background-size: 24px 24px;
+            z-index: 200;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .auth-card {
+            width: 100%;
+            max-width: 440px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 16px;
+            padding: 36px 32px;
+            box-shadow: var(--shadow-float);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .auth-header {
+            text-align: center;
+        }
+
+        .auth-header .brand-logo-icon {
+            margin: 0 auto 16px auto;
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+        }
+
+        .auth-header h2 {
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: -0.4px;
+        }
+
+        .auth-header p {
+            font-size: 13.5px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .form-label {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .form-input {
+            width: 100%;
+            height: 40px;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            padding: 0 12px;
+            font-size: 13.5px;
+            font-family: inherit;
+            color: var(--text-primary);
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .form-input:focus {
+            border-color: var(--brand-primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .auth-divider {
+            display: flex;
+            align-items: center;
+            text-align: center;
+            color: var(--text-subtle);
+            font-size: 11.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .auth-divider::before, .auth-divider::after {
+            content: '';
+            flex: 1;
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        .auth-divider span {
+            padding: 0 10px;
+        }
+
+        .quick-role-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .btn-role-quick {
+            padding: 10px;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            background: var(--bg-canvas);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .btn-role-quick:hover {
+            border-color: var(--brand-primary);
+            background: var(--brand-soft);
+        }
+
+        .btn-role-quick strong {
+            font-size: 12px;
+            color: var(--text-primary);
+        }
+
+        .btn-role-quick span {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ---------------------------------------------------- -->
+    <!-- Zero-Lag Custom Modal / Confirmation System          -->
+    <!-- ---------------------------------------------------- -->
+    <div id="custom-dialog-overlay">
+        <div class="custom-dialog-card">
+            <div class="dialog-header">
+                <div class="dialog-icon-box danger" id="dialog-icon-box">
+                    <!-- Inline SVGs for 0ms render latency -->
+                    <svg id="dialog-svg-danger" style="width: 20px; height: 20px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                    <svg id="dialog-svg-warning" style="width: 20px; height: 20px; display: none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                        <path d="M3 3v5h5"/>
+                        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                        <path d="M16 21h5v-5"/>
+                    </svg>
+                    <svg id="dialog-svg-info" style="width: 20px; height: 20px; display: none;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="12" y1="16" x2="12" y2="12"/>
+                        <line x1="12" y1="8" x2="12.01" y2="8"/>
+                    </svg>
+                </div>
+                <div class="dialog-title-text">
+                    <h3 id="dialog-title">Confirm Action</h3>
+                </div>
+            </div>
+            <div class="dialog-message" id="dialog-message">
+                Are you sure you want to proceed?
+            </div>
+            <div class="dialog-input-wrap" id="dialog-input-wrap" style="display: none;">
+                <input type="text" id="dialog-input" placeholder="Type here...">
+            </div>
+            <div class="dialog-actions">
+                <button type="button" class="btn-secondary" id="dialog-btn-cancel" onclick="closeCustomDialog(false)">Cancel</button>
+                <button type="button" class="btn-primary" id="dialog-btn-confirm" onclick="closeCustomDialog(true)">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ---------------------------------------------------- -->
+    <!-- Authentication Overlay Screen                         -->
+    <!-- ---------------------------------------------------- -->
+    <div id="auth-overlay">
+        <div class="auth-card">
+            <div class="auth-header">
+                <div class="brand-logo-icon">
+                    <i data-lucide="shield-check" style="width: 26px; height: 26px;"></i>
+                </div>
+                <h2>FleetDeck Portal</h2>
+                <p>Sign in to access your machine fleet</p>
+            </div>
+
+            <form id="login-form" onsubmit="handleFormLogin(event)" style="display: flex; flex-direction: column; gap: 14px;">
+                <div class="form-group">
+                    <label class="form-label">Username or Email</label>
+                    <input type="text" id="login-email" class="form-input" placeholder="Enter username or email" required autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Password</label>
+                    <input type="password" id="login-password" class="form-input" placeholder="••••••••" required autocomplete="current-password">
+                </div>
+                <button type="submit" class="btn-primary" style="width: 100%; justify-content: center; height: 40px; margin-top: 4px;">
+                    <i data-lucide="log-in" style="width: 16px; height: 16px;"></i>
+                    Sign In
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ---------------------------------------------------- -->
+    <!-- SaaS Main Layout Root                                 -->
+    <!-- ---------------------------------------------------- -->
+    <div id="app-root">
+
+        <!-- Left White Sidebar -->
+        <aside class="saas-sidebar">
+            <div>
+                <div class="sidebar-header">
+                    <div class="brand-container">
+                        <div class="brand-logo-icon">
+                            <i data-lucide="shield-check" style="width: 20px; height: 20px;"></i>
+                        </div>
+                        <div class="brand-text">
+                            <h1>FleetDeck</h1>
+                        </div>
+                    </div>
+
+                    <div class="tenant-selector" title="Switch Workspace">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <i data-lucide="layers" style="width: 14px; height: 14px; color: #2563EB;"></i>
+                            <span>Production Fleet</span>
+                        </div>
+                        <i data-lucide="chevron-down" style="width: 14px; height: 14px;"></i>
+                    </div>
+                </div>
+
+                <nav class="sidebar-nav">
+                    <div class="nav-category">Fleet Management</div>
+                    <a class="nav-link active" id="nav-fleet" onclick="switchView('fleet')">
+                        <i data-lucide="layout-dashboard"></i>
+                        <span>Machines & Fleet</span>
+                    </a>
+
+                    <div class="nav-category">System Administration</div>
+                    <a class="nav-link" id="nav-admin" onclick="switchView('admin')">
+                        <i data-lucide="shield-alert"></i>
+                        <span>Admin Panel</span>
+                        <span class="admin-badge-pill" id="sidebar-admin-pill">Admin</span>
+                    </a>
+                </nav>
+            </div>
+
+            <!-- Sidebar User Profile Footer -->
+            <div class="sidebar-footer">
+                <div class="user-profile-card">
+                    <div class="user-avatar" id="sidebar-avatar">FD</div>
+                    <div class="user-meta">
+                        <div class="user-name" id="sidebar-name">Operator</div>
+                        <div class="user-role-tag" id="sidebar-role">
+                            <i data-lucide="shield" style="width: 11px; height: 11px;"></i>
+                            <span id="sidebar-role-text">Administrator</span>
+                        </div>
+                    </div>
+                    <button class="btn-logout" title="Sign Out" onclick="handleLogout()">
+                        <i data-lucide="log-out" style="width: 16px; height: 16px;"></i>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Viewport -->
+        <main class="saas-viewport">
+
+            <!-- Topbar -->
+            <header class="saas-topbar">
+                <div class="topbar-left">
+                    <div class="breadcrumbs">
+                        <span>FleetDeck</span>
+                        <i data-lucide="chevron-right" style="width: 12px; height: 12px;"></i>
+                        <span>Production</span>
+                        <i data-lucide="chevron-right" style="width: 12px; height: 12px;"></i>
+                        <span class="current" id="breadcrumb-current">Machines & Fleet</span>
+                    </div>
+
+                    <div class="global-search">
+                        <i data-lucide="search" class="search-icon" style="width: 15px; height: 15px;"></i>
+                        <input type="text" id="filter-input" placeholder="Search host, IP, or OS..." oninput="handleFilterSearch(this.value)">
+                        <span class="shortcut-badge">Ctrl+K</span>
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+                    <div class="fleet-stat-pill">
+                        <div class="pulse-emerald"></div>
+                        <span id="topbar-live-count">1 Machine Online</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Scrollable View Body -->
+            <div class="viewport-content">
+
+                <!-- ---------------------------------------------------- -->
+                <!-- VIEW 1: Fleet & Machines Grid (3 Per Row & 6/Page)   -->
+                <!-- ---------------------------------------------------- -->
+                <div id="view-fleet">
+                    <div class="view-header">
+                        <div class="view-title-group">
+                            <h2>Fleet Inventory</h2>
+                        </div>
+
+                        <!-- Custom White SaaS Filter Selector -->
+                        <div class="custom-dropdown" id="filter-dropdown">
+                            <button type="button" class="dropdown-trigger" onclick="toggleDropdown('filter-dropdown')">
+                                <i data-lucide="sliders-horizontal" style="width: 13px; height: 13px; color: var(--text-muted);"></i>
+                                <span id="filter-selected-label">All Nodes</span>
+                                <i data-lucide="chevron-down" style="width: 13px; height: 13px; margin-left: 4px;"></i>
+                            </button>
+                            <div class="dropdown-menu" id="filter-dropdown-menu">
+                                <div class="dropdown-item selected" onclick="selectFilter('all', 'All Nodes')">
+                                    <span>All Nodes</span>
+                                    <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                                </div>
+                                <div class="dropdown-item" onclick="selectFilter('online', 'Online Only')">
+                                    <span>Online Only</span>
+                                    <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                                </div>
+                                <div class="dropdown-item" onclick="selectFilter('load', 'Highest CPU Load')">
+                                    <span>Highest CPU Load</span>
+                                    <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3 Per Row Device Grid -->
+                    <div class="device-grid" id="devices-container">
+                    </div>
+
+                    <!-- Pagination Controls -->
+                    <div class="pagination-container" id="pagination-controls">
+                        <div class="pagination-info" id="pagination-info">Showing 1-1 of 1 devices</div>
+                        <div class="pagination-actions" id="pagination-buttons">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ---------------------------------------------------- -->
+                <!-- VIEW 2: Administrator Panel (/admin)                 -->
+                <!-- ---------------------------------------------------- -->
+                <div id="view-admin" style="display: none;">
+                    
+                    <div id="admin-access-denied" class="access-denied-box" style="display: none;">
+                        <div class="access-denied-icon">
+                            <i data-lucide="lock" style="width: 32px; height: 32px;"></i>
+                        </div>
+                        <h3 style="font-size: 18px; font-weight: 700; margin-bottom: 6px;">Access Restricted</h3>
+                        <p style="color: var(--text-muted); max-width: 480px; font-size: 13.5px; line-height: 1.5;">
+                            The <strong>/admin panel</strong> is restricted to Administrators only.<br>
+                            Technicians have full operational machine control (live screen, remote mouse/keyboard, terminal, lock, reboot, shutdown) via the <strong>Machines & Fleet</strong> view.
+                        </p>
+                    </div>
+
+                    <div id="admin-access-granted" class="admin-panel-container">
+                        <div class="view-header">
+                            <div class="view-title-group">
+                                <h2>Workspace Administration</h2>
+                            </div>
+                        </div>
+
+                        <div class="admin-subnav">
+                            <button class="admin-subnav-btn active" id="btn-tab-users" onclick="switchAdminTab('users')">
+                                <i data-lucide="users" style="width: 16px; height: 16px;"></i>
+                                Team & Technicians
+                            </button>
+                            <button class="admin-subnav-btn" id="btn-tab-devices" onclick="switchAdminTab('devices')">
+                                <i data-lucide="monitor" style="width: 16px; height: 16px;"></i>
+                                Enrolled Devices
+                            </button>
+                            <button class="admin-subnav-btn" id="btn-tab-tokens" onclick="switchAdminTab('tokens')">
+                                <i data-lucide="key" style="width: 16px; height: 16px;"></i>
+                                Agent Enrollment Keys
+                            </button>
+                            <button class="admin-subnav-btn" id="btn-tab-audit" onclick="switchAdminTab('audit')">
+                                <i data-lucide="shield" style="width: 16px; height: 16px;"></i>
+                                Security Audit Log
+                            </button>
+                        </div>
+
+                        <!-- Sub-tab 1: Users -->
+                        <div id="admin-tab-users" class="admin-data-card">
+                            <div class="admin-card-header">
+                                <h3>Team Members & Roles</h3>
+                                <button class="btn-primary" onclick="promptCreateUser()">
+                                    <i data-lucide="user-plus" style="width: 14px; height: 14px;"></i>
+                                    Add Member
+                                </button>
+                            </div>
+                            <table class="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Email</th>
+                                        <th>Role</th>
+                                        <th>Created</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-users-table-body">
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Sub-tab: Enrolled Devices & Fleet Inventory -->
+                        <div id="admin-tab-devices" class="admin-data-card" style="display: none;">
+                            <div class="admin-card-header">
+                                <div>
+                                    <h3>Enrolled Workstations & Fleet</h3>
+                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
+                                        Manage persistent Windows machines, check offline/online heartbeats, and push zero-touch OTA updates.
+                                    </div>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 8px;">
+                                    <button class="btn-icon-action primary" id="btn-ota-broadcast" onclick="broadcastOTAUpdate()" title="Push latest agent update to all connected Windows nodes without manual work" style="font-size: 12px; padding: 6px 12px;">
+                                        <i data-lucide="upload-cloud" style="width: 14px; height: 14px;"></i>
+                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.3.5</span>)</span>
+                                    </button>
+                                    <button class="btn-primary" onclick="switchAdminTab('tokens')">
+                                        <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
+                                        Enroll New Node
+                                    </button>
+                                </div>
+                            </div>
+                            <table class="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>Machine / Hostname</th>
+                                        <th>Device ID</th>
+                                        <th>Agent Version</th>
+                                        <th>Platform & RAM</th>
+                                        <th>Network IP</th>
+                                        <th>Status</th>
+                                        <th>Last Heartbeat</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-devices-table-body">
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Sub-tab 2: Tokens -->
+                        <div id="admin-tab-tokens" class="admin-data-card" style="display: none;">
+                            <div class="admin-card-header">
+                                <h3>Agent Enrollment Keys</h3>
+                                <button class="btn-primary" onclick="promptCreateToken()">
+                                    <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
+                                    Generate New Key
+                                </button>
+                            </div>
+                            <div style="padding: 18px 20px; border-bottom: 1px solid var(--border-light); background: #FAFBFD;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                                    <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">
+                                        Agent Deployment Snippet (PowerShell)
+                                    </span>
+                                    <!-- Network Target Switcher (LAN vs Remote WAN) -->
+                                    <div style="display: flex; align-items: center; gap: 6px;">
+                                        <span style="font-size: 11.5px; font-weight: 600; color: var(--text-muted);">Connection Target:</span>
+                                        <div class="btn-group" id="snippet-network-group">
+                                            <button type="button" class="btn-icon-action primary" id="btn-target-lan" onclick="setSnippetTarget('lan')">LAN Network</button>
+                                            <button type="button" class="btn-icon-action" id="btn-target-remote" onclick="setSnippetTarget('remote')">Remote / WAN</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Remote Domain/IP Custom Input (Revealed when 'remote' is selected) -->
+                                <div id="custom-remote-host-bar" style="display: none; margin-bottom: 10px; align-items: center; gap: 8px;">
+                                    <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Public IP / Domain:</span>
+                                    <input type="text" id="custom-remote-input" placeholder="e.g. hub.example.com:3030" value="" style="padding: 5px 10px; font-size: 12.5px; border-radius: 6px; border: 1px solid var(--border-light); width: 320px; outline: none;" oninput="updateSnippetDisplay()">
+                                </div>
+
+                                <div style="position: relative;">
+                                    <div class="code-snippet-box" id="powershell-snippet-box" style="margin-top: 0; padding-right: 90px;">
+                                        irm "<span id="snippet-proto-display">http</span>://<span id="hub-ip-display">127.0.0.1:3030</span>/install.ps1?token=<span id="active-token-display">fldk_live_default</span>" | iex
+                                    </div>
+                                    <button type="button" class="btn-primary" id="btn-copy-snippet" onclick="copySnippetCommand()" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); padding: 5px 12px; font-size: 11.5px;">
+                                        <i data-lucide="copy" style="width: 13px; height: 13px;"></i>
+                                        <span id="copy-btn-text">Copy</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <table class="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>Key Name</th>
+                                        <th>Token Secret</th>
+                                        <th>Created By</th>
+                                        <th>Uses</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-tokens-table-body">
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Sub-tab 3: Audit Log -->
+                        <div id="admin-tab-audit" class="admin-data-card" style="display: none;">
+                            <div class="admin-card-header">
+                                <h3>Security Audit Log</h3>
+                                <span style="font-size: 12px; color: var(--text-muted);">Real-time actor & command ledger</span>
+                            </div>
+                            <table class="admin-table">
+                                <thead>
+                                    <tr>
+                                        <th>Timestamp</th>
+                                        <th>Actor</th>
+                                        <th>Event</th>
+                                        <th>Target</th>
+                                        <th>Details</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-audit-table-body">
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- ---------------------------------------------------- -->
+    <!-- Remote Console & Live Stream Inspector Modal         -->
+    <!-- ---------------------------------------------------- -->
+    <div id="inspector-modal" class="modal-overlay">
+        <div class="inspector-window" id="inspector-window" onclick="event.stopPropagation()">
+            <div class="inspector-topbar">
+                <div class="inspector-device-title">
+                    <i data-lucide="monitor" style="width: 18px; height: 18px; color: #2563EB;"></i>
+                    <span id="modal-hostname">DESKTOP-PRO-01</span>
+                    <span class="os-tag" id="modal-os">Windows 11 Pro</span>
+                    <span class="host-ip" id="modal-ip">192.168.1.104</span>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <!-- Live Machine Audio Stream Toggle & Visualizer -->
+                    <div style="display: flex; align-items: center; gap: 6px; background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: 8px; padding: 3px 8px;">
+                        <button class="btn-control-toggle" id="btn-audio-toggle" onclick="toggleAudio()" style="padding: 4px 8px; font-size: 11px; margin: 0;" title="Listen to Machine Audio">
+                            <i data-lucide="volume-x" id="audio-icon" style="width: 14px; height: 14px;"></i>
+                            <span id="audio-label">Audio: OFF</span>
+                        </button>
+                        <input type="range" id="audio-volume" min="0" max="1" step="0.05" value="0.8" style="width: 55px; height: 4px; accent-color: var(--primary); cursor: pointer;" oninput="setAudioVolume(this.value)" title="Volume Slider">
+                        <div id="audio-meter" style="width: 6px; height: 16px; background: #E2E8F0; border-radius: 3px; overflow: hidden; display: flex; flex-direction: column-reverse;" title="WASAPI Output Level">
+                            <div id="audio-bar" style="width: 100%; height: 0%; background: #10B981; transition: height 0.05s ease;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Display Selector Toggle -->
+                    <button class="btn-icon-action" id="btn-monitor-toggle" onclick="cycleMonitor()" title="Switch Display" style="padding: 4px 8px; font-size: 11px;">
+                        <i data-lucide="monitor" style="width: 13px; height: 13px;"></i>
+                        <span id="monitor-toggle-label">Display 1</span>
+                    </button>
+
+                    <!-- Remote Mouse/Keyboard Control Toggle -->
+                    <button class="btn-control-toggle" id="btn-remote-control" onclick="toggleRemoteControl()">
+                        <div class="control-dot"></div>
+                        <span id="control-toggle-label">Remote Control: OFF</span>
+                    </button>
+
+                    <div class="btn-group" style="margin-right: 2px;">
+                        <button class="btn-icon-action lock-action" title="Lock Workstation" onclick="sendActionToActive('lock')">
+                            <i data-lucide="lock" style="width: 13px; height: 13px;"></i>
+                            Lock
+                        </button>
+                        <button class="btn-icon-action restart-action" title="Restart Machine" onclick="sendActionToActive('reboot')">
+                            <i data-lucide="rotate-cw" style="width: 13px; height: 13px;"></i>
+                            Restart
+                        </button>
+                        <button class="btn-icon-action power-action" title="Power Down Machine" onclick="sendActionToActive('shutdown')">
+                            <i data-lucide="power" style="width: 13px; height: 13px;"></i>
+                            Power
+                        </button>
+                    </div>
+                    <button class="btn-icon-action" style="padding: 6px;" onclick="closeInspector()" title="Close Live Console">
+                        <i data-lucide="x" style="width: 17px; height: 17px;"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="inspector-body">
+                <!-- Large Display Viewport (flex: 3.5) -->
+                <div class="stream-viewport" id="stream-viewport" tabindex="0">
+                    <div class="stream-canvas-holder" id="stream-canvas-holder">
+                        <canvas id="modal-canvas" width="1920" height="1080"></canvas>
+                        <video id="modal-video" autoplay playsinline muted style="display: none; width: 100%; height: 100%; object-fit: contain; pointer-events: none;"></video>
+                        <!-- Zero-lag GPU transform cursor overlay -->
+                        <div id="remote-cursor" class="remote-cursor-pointer">
+                            <svg viewBox="0 0 14 18" fill="none">
+                                <path d="M1 1L12.5 12.5H6.5L4 17L1 1Z" fill="#FFFFFF" stroke="#000000" stroke-width="1.5" stroke-linejoin="round"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Compact PowerShell Console (flex: 1, max-width: 340px) -->
+                <div class="terminal-panel">
+                    <div class="terminal-panel-header">
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <i data-lucide="terminal" style="width: 14px; height: 14px; color: #38BDF8;"></i>
+                            <span>PowerShell</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 4px;">
+                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="insertQuickCmd('ps')">ps</button>
+                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="insertQuickCmd('ipconfig')">ip</button>
+                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="clearTerminal()">cls</button>
+                        </div>
+                    </div>
+
+                    <div class="terminal-output" id="terminal-output">Windows PowerShell [FleetDeck Remote Subsystem]
+Type any PowerShell command and press Enter...
+</div>
+
+                    <div class="terminal-input-bar">
+                        <span class="terminal-prompt-sym">PS &gt;</span>
+                        <input type="text" id="terminal-input" placeholder="Execute command..." onkeydown="handleTerminalKey(event)">
+                        <button class="btn-primary" style="padding: 4px 10px; font-size: 11.5px;" onclick="submitTerminalCmd()">Run</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ---------------------------------------------------- -->
+    <!-- Application Logic & Wire Protocols                   -->
+    <!-- ---------------------------------------------------- -->
+    <script>
+        // State Store
+        let currentUser = null;
+        let sessionToken = localStorage.getItem('fleetdeck_token') || null;
+        let currentView = 'fleet';
+        let ws = null;
+        let devices = new Map();
+        let activeInspectorId = null;
+        let remoteControlActive = false;
+
+        // Pagination State
+        let currentPage = 1;
+        const itemsPerPage = 6;
+        let searchQuery = '';
+        let currentSort = 'all';
+
+        // Custom Dialog Callback Resolver
+        let dialogResolver = null;
+
+        // Cached Canvas & Context
+        let modalCanvasEl = null;
+        let modalCtx = null;
+        let remoteCursorEl = null;
+        let canvasHolderEl = null;
+        const cardCanvasCache = new Map();
+
+        // Optimized Input Throttler
+        let pendingMousePacket = null;
+        let inputSendTimer = null;
+
+        // Demo Simulator State
+        let demoSimRunning = false;
+
+        // Initialize App
+        window.addEventListener('DOMContentLoaded', async () => {
+            modalCanvasEl = document.getElementById('modal-canvas');
+            remoteCursorEl = document.getElementById('remote-cursor');
+            canvasHolderEl = document.getElementById('stream-canvas-holder');
+
+            if (modalCanvasEl) {
+                modalCtx = modalCanvasEl.getContext('2d', { alpha: false, desynchronized: true });
+            }
+
+            // Click outside inspector modal to close
+            const modalOverlay = document.getElementById('inspector-modal');
+            modalOverlay.addEventListener('click', (e) => {
+                if (e.target === modalOverlay) {
+                    closeInspector();
+                }
+            });
+
+            // Global click outside to close dropdowns
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.custom-dropdown')) {
+                    document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('open'));
+                }
+            });
+
+            setupRemoteInputListeners();
+            startInputFlushLoop();
+            lucide.createIcons();
+
+            if (sessionToken) {
+                await verifySession();
+            } else {
+                showAuthOverlay();
+            }
+        });
+
+        // ----------------------------------------------------
+        // Custom Dropdown Controls
+        // ----------------------------------------------------
+        function toggleDropdown(id) {
+            const menu = document.getElementById(`${id}-menu`);
+            if (menu) menu.classList.toggle('open');
+        }
+
+        function selectFilter(val, label) {
+            currentSort = val;
+            document.getElementById('filter-selected-label').textContent = label;
+            document.querySelectorAll('#filter-dropdown-menu .dropdown-item').forEach(item => {
+                item.classList.remove('selected');
+            });
+            event.currentTarget.classList.add('selected');
+            document.getElementById('filter-dropdown-menu').classList.remove('open');
+            currentPage = 1;
+            renderDeviceGrid();
+        }
+
+        // ----------------------------------------------------
+        // Ultra-Fast Zero-Lag Custom Modal Dialogs
+        // ----------------------------------------------------
+        function showCustomConfirm(title, message, severity = 'danger', confirmText = 'Confirm') {
+            return new Promise((resolve) => {
+                dialogResolver = resolve;
+                document.getElementById('dialog-title').textContent = title;
+                document.getElementById('dialog-message').textContent = message;
+                document.getElementById('dialog-input-wrap').style.display = 'none';
+
+                const iconBox = document.getElementById('dialog-icon-box');
+                const svgDanger = document.getElementById('dialog-svg-danger');
+                const svgWarning = document.getElementById('dialog-svg-warning');
+                const svgInfo = document.getElementById('dialog-svg-info');
+                const confirmBtn = document.getElementById('dialog-btn-confirm');
+                confirmBtn.textContent = confirmText;
+
+                svgDanger.style.display = 'none';
+                if (svgWarning) svgWarning.style.display = 'none';
+                svgInfo.style.display = 'none';
+
+                if (severity === 'danger' || severity === true) {
+                    iconBox.className = 'dialog-icon-box danger';
+                    svgDanger.style.display = 'block';
+                    confirmBtn.style.background = 'var(--status-crit)';
+                } else if (severity === 'warning' || severity === 'amber') {
+                    iconBox.className = 'dialog-icon-box warning';
+                    if (svgWarning) svgWarning.style.display = 'block';
+                    confirmBtn.style.background = '#D97706';
+                } else {
+                    iconBox.className = 'dialog-icon-box info';
+                    svgInfo.style.display = 'block';
+                    confirmBtn.style.background = 'var(--brand-primary)';
+                }
+
+                // Instant DOM show without heavy blur or global lucide re-traversal
+                document.getElementById('custom-dialog-overlay').style.display = 'flex';
+            });
+        }
+
+        function showCustomPrompt(title, message, placeholder = '', defaultValue = '') {
+            return new Promise((resolve) => {
+                dialogResolver = (confirmed) => {
+                    if (confirmed) {
+                        resolve(document.getElementById('dialog-input').value.trim());
+                    } else {
+                        resolve(null);
+                    }
+                };
+                document.getElementById('dialog-title').textContent = title;
+                document.getElementById('dialog-message').textContent = message;
+
+                const inputWrap = document.getElementById('dialog-input-wrap');
+                inputWrap.style.display = 'block';
+                const inputEl = document.getElementById('dialog-input');
+                inputEl.placeholder = placeholder;
+                inputEl.value = defaultValue;
+
+                const iconBox = document.getElementById('dialog-icon-box');
+                iconBox.className = 'dialog-icon-box info';
+                document.getElementById('dialog-svg-danger').style.display = 'none';
+                const svgWarn = document.getElementById('dialog-svg-warning');
+                if (svgWarn) svgWarn.style.display = 'none';
+                document.getElementById('dialog-svg-info').style.display = 'block';
+
+                const confirmBtn = document.getElementById('dialog-btn-confirm');
+                confirmBtn.style.background = 'var(--brand-primary)';
+                confirmBtn.textContent = 'Submit';
+
+                document.getElementById('custom-dialog-overlay').style.display = 'flex';
+                inputEl.focus();
+            });
+        }
+
+        function closeCustomDialog(result) {
+            document.getElementById('custom-dialog-overlay').style.display = 'none';
+            if (dialogResolver) {
+                const resolver = dialogResolver;
+                dialogResolver = null;
+                resolver(result);
+            }
+        }
+
+        // ----------------------------------------------------
+        // Authentication Functions
+        // ----------------------------------------------------
+        function showAuthOverlay() {
+            document.getElementById('auth-overlay').style.display = 'flex';
+        }
+
+        function hideAuthOverlay() {
+            document.getElementById('auth-overlay').style.display = 'none';
+        }
+
+        async function verifySession() {
+            try {
+                const res = await fetch('/api/auth/me', {
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    setAuthenticatedUser(data.user, sessionToken);
+                } else {
+                    localStorage.removeItem('fleetdeck_token');
+                    sessionToken = null;
+                    showAuthOverlay();
+                }
+            } catch (err) {
+                console.error('Session verify error:', err);
+                showAuthOverlay();
+            }
+        }
+
+        async function quickLogin(role) {
+            try {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ role })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    setAuthenticatedUser(data.user, data.token);
+                } else {
+                    showCustomConfirm('Authentication Error', data.error || 'Login failed', true, 'Dismiss');
+                }
+            } catch (err) {
+                showCustomConfirm('Connection Error', err.message, true, 'Dismiss');
+            }
+        }
+
+        async function handleFormLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+
+            try {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    setAuthenticatedUser(data.user, data.token);
+                } else {
+                    showCustomConfirm('Login Failed', data.error || 'Invalid credentials', true, 'Retry');
+                }
+            } catch (err) {
+                showCustomConfirm('Connection Error', err.message, true, 'Dismiss');
+            }
+        }
+
+        function setAuthenticatedUser(user, token) {
+            currentUser = user;
+            sessionToken = token;
+            localStorage.setItem('fleetdeck_token', token);
+
+            document.getElementById('sidebar-name').textContent = user.name;
+            document.getElementById('sidebar-avatar').textContent = user.avatar || 'US';
+            
+            const roleEl = document.getElementById('sidebar-role-text');
+            const roleTag = document.getElementById('sidebar-role');
+            const adminPill = document.getElementById('sidebar-admin-pill');
+            const avatarEl = document.getElementById('sidebar-avatar');
+
+            if (user.role === 'admin') {
+                roleEl.textContent = 'Administrator';
+                roleTag.className = 'user-role-tag';
+                avatarEl.className = 'user-avatar';
+                adminPill.style.display = 'inline-block';
+            } else {
+                roleEl.textContent = 'Technician';
+                roleTag.className = 'user-role-tag tech-role';
+                avatarEl.className = 'user-avatar tech';
+                adminPill.style.display = 'none';
+            }
+
+            hideAuthOverlay();
+            initWebSocket();
+            switchView('fleet');
+            lucide.createIcons();
+        }
+
+        async function handleLogout() {
+            try {
+                if (sessionToken) {
+                    await fetch('/api/auth/logout', {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${sessionToken}` }
+                    });
+                }
+            } catch (e) {}
+
+            localStorage.removeItem('fleetdeck_token');
+            sessionToken = null;
+            currentUser = null;
+            if (ws) ws.close();
+            showAuthOverlay();
+        }
+
+        // ----------------------------------------------------
+        // View Navigation Switcher
+        // ----------------------------------------------------
+        function switchView(viewName) {
+            currentView = viewName;
+            document.getElementById('nav-fleet').classList.remove('active');
+            document.getElementById('nav-admin').classList.remove('active');
+
+            document.getElementById('view-fleet').style.display = 'none';
+            document.getElementById('view-admin').style.display = 'none';
+
+            if (viewName === 'fleet') {
+                document.getElementById('nav-fleet').classList.add('active');
+                document.getElementById('view-fleet').style.display = 'block';
+                document.getElementById('breadcrumb-current').textContent = 'Machines & Fleet';
+            } else if (viewName === 'admin') {
+                document.getElementById('nav-admin').classList.add('active');
+                document.getElementById('view-admin').style.display = 'block';
+                document.getElementById('breadcrumb-current').textContent = 'Workspace Administration';
+
+                if (currentUser && currentUser.role === 'admin') {
+                    document.getElementById('admin-access-granted').style.display = 'flex';
+                    document.getElementById('admin-access-denied').style.display = 'none';
+                    loadAdminData();
+                } else {
+                    document.getElementById('admin-access-granted').style.display = 'none';
+                    document.getElementById('admin-access-denied').style.display = 'flex';
+                }
+            }
+            lucide.createIcons();
+        }
+
+        // ----------------------------------------------------
+        // Admin Panel Subtabs & Data Loading
+        // ----------------------------------------------------
+        function switchAdminTab(tabName) {
+            document.getElementById('admin-tab-users').style.display = 'none';
+            document.getElementById('admin-tab-devices').style.display = 'none';
+            document.getElementById('admin-tab-tokens').style.display = 'none';
+            document.getElementById('admin-tab-audit').style.display = 'none';
+
+            document.getElementById('btn-tab-users').classList.remove('active');
+            document.getElementById('btn-tab-devices').classList.remove('active');
+            document.getElementById('btn-tab-tokens').classList.remove('active');
+            document.getElementById('btn-tab-audit').classList.remove('active');
+
+            if (tabName === 'users') {
+                document.getElementById('admin-tab-users').style.display = 'block';
+                document.getElementById('btn-tab-users').classList.add('active');
+            } else if (tabName === 'devices') {
+                document.getElementById('admin-tab-devices').style.display = 'block';
+                document.getElementById('btn-tab-devices').classList.add('active');
+                loadAdminDevices();
+            } else if (tabName === 'tokens') {
+                document.getElementById('admin-tab-tokens').style.display = 'block';
+                document.getElementById('btn-tab-tokens').classList.add('active');
+            } else if (tabName === 'audit') {
+                document.getElementById('admin-tab-audit').style.display = 'block';
+                document.getElementById('btn-tab-audit').classList.add('active');
+            }
+            lucide.createIcons();
+        }
+
+        // HTML escaping helper to prevent XSS across dynamic renders
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // Snippet Target State
+        let detectedLanIp = location.host || '127.0.0.1:3030';
+        let detectedPublicIp = location.host || '127.0.0.1:3030';
+        let snippetTargetMode = 'lan';
+        let activeSnippetToken = 'fldk_live_default';
+
+        function setSnippetTarget(mode) {
+            snippetTargetMode = mode;
+            document.getElementById('btn-target-lan').className = mode === 'lan' ? 'btn-icon-action primary' : 'btn-icon-action';
+            document.getElementById('btn-target-remote').className = mode === 'remote' ? 'btn-icon-action primary' : 'btn-icon-action';
+
+            const remoteBar = document.getElementById('custom-remote-host-bar');
+            if (remoteBar) {
+                remoteBar.style.display = mode === 'remote' ? 'flex' : 'none';
+            }
+            updateSnippetDisplay();
+        }
+
+        function updateSnippetDisplay() {
+            let targetHost = detectedLanIp;
+            if (snippetTargetMode === 'remote') {
+                const customVal = document.getElementById('custom-remote-input')?.value.trim();
+                targetHost = customVal || detectedPublicIp;
+            }
+
+            const proto = location.protocol === 'https:' ? 'https' : 'http';
+            const protoDisplay = document.getElementById('snippet-proto-display');
+            if (protoDisplay) protoDisplay.textContent = proto;
+
+            const hubDisplay = document.getElementById('hub-ip-display');
+            if (hubDisplay) hubDisplay.textContent = targetHost;
+
+            const tokenDisplay = document.getElementById('active-token-display');
+            if (tokenDisplay) tokenDisplay.textContent = activeSnippetToken;
+        }
+
+        async function copySnippetCommand() {
+            const proto = document.getElementById('snippet-proto-display')?.textContent || (location.protocol === 'https:' ? 'https' : 'http');
+            const hub = document.getElementById('hub-ip-display').textContent;
+            const token = document.getElementById('active-token-display').textContent;
+            const fullCmd = `irm "${proto}://${hub}/install.ps1?token=${token}" | iex`;
+
+            try {
+                await navigator.clipboard.writeText(fullCmd);
+                const btnText = document.getElementById('copy-btn-text');
+                btnText.textContent = 'Copied!';
+                setTimeout(() => { btnText.textContent = 'Copy'; }, 2000);
+            } catch (err) {
+                const ta = document.createElement('textarea');
+                ta.value = fullCmd;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                const btnText = document.getElementById('copy-btn-text');
+                btnText.textContent = 'Copied!';
+                setTimeout(() => { btnText.textContent = 'Copy'; }, 2000);
+            }
+        }
+
+        async function loadAdminData() {
+            if (!currentUser || currentUser.role !== 'admin') return;
+
+            try {
+                const uRes = await fetch('/api/admin/users', { headers: { 'Authorization': `Bearer ${sessionToken}` } });
+                if (uRes.ok) {
+                    const data = await uRes.json();
+                    renderUsersTable(data.users);
+                }
+
+                const tRes = await fetch('/api/admin/tokens', { headers: { 'Authorization': `Bearer ${sessionToken}` } });
+                if (tRes.ok) {
+                    const data = await tRes.json();
+                    if (data.lanIps && data.lanIps.length > 0) {
+                        detectedLanIp = `${data.lanIps[0]}:${data.port || 3030}`;
+                    }
+                    if (data.publicIp) {
+                        detectedPublicIp = `${data.publicIp}:${data.port || 3030}`;
+                        const customInput = document.getElementById('custom-remote-input');
+                        if (customInput && !customInput.value.trim()) {
+                            customInput.value = detectedPublicIp;
+                        }
+                    }
+                    renderTokensTable(data.tokens);
+                }
+
+                const aRes = await fetch('/api/admin/audit', { headers: { 'Authorization': `Bearer ${sessionToken}` } });
+                if (aRes.ok) {
+                    const data = await aRes.json();
+                    renderAuditTable(data.logs);
+                }
+
+                await loadAdminDevices();
+            } catch (err) {
+                console.error('Failed to load admin data:', err);
+            }
+        }
+
+        function renderUsersTable(usersList) {
+            const tbody = document.getElementById('admin-users-table-body');
+            tbody.innerHTML = '';
+            usersList.forEach(u => {
+                const tr = document.createElement('tr');
+                const isCurrent = currentUser.id === u.id;
+                const safeId = escapeHtml(u.id);
+                tr.innerHTML = `
+                    <td style="font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                        <span style="width: 26px; height: 26px; border-radius: 6px; background: ${u.role === 'admin' ? '#1E293B' : '#4F46E5'}; color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;">${escapeHtml(u.avatar)}</span>
+                        ${escapeHtml(u.name)} ${isCurrent ? '<span style="font-size: 10px; color: var(--text-muted);">(You)</span>' : ''}
+                    </td>
+                    <td>${escapeHtml(u.email)}</td>
+                    <td><span class="badge-enterprise" style="${u.role === 'admin' ? '' : 'background: #EDE9FE; color: #6D28D9;'}">${escapeHtml((u.role || '').toUpperCase())}</span></td>
+                    <td>${escapeHtml(new Date(u.createdAt).toLocaleDateString())}</td>
+                    <td>
+                        ${isCurrent ? '<span style="color: var(--text-subtle); font-size: 11px;">Active</span>' : `<button class="btn-icon-action danger" onclick="deleteUser('${safeId}')" style="padding: 4px 8px;"><i data-lucide="trash-2" style="width: 13px; height: 13px;"></i></button>`}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            lucide.createIcons();
+        }
+
+        function renderTokensTable(tokensList) {
+            const tbody = document.getElementById('admin-tokens-table-body');
+            tbody.innerHTML = '';
+            tokensList.forEach((t, i) => {
+                if (i === 0) {
+                    activeSnippetToken = t.token;
+                    updateSnippetDisplay();
+                }
+                const tr = document.createElement('tr');
+                const safeId = escapeHtml(t.id);
+                tr.innerHTML = `
+                    <td style="font-weight: 600; color: var(--text-primary);">${escapeHtml(t.name)}</td>
+                    <td><code style="font-family: 'JetBrains Mono', monospace; font-size: 12px; background: #F1F5F9; padding: 2px 6px; border-radius: 4px;">${escapeHtml(t.token)}</code></td>
+                    <td>${escapeHtml(t.createdBy)}</td>
+                    <td>${Number(t.uses) || 0} nodes</td>
+                    <td>
+                        <button class="btn-icon-action danger" onclick="deleteToken('${safeId}')" title="Revoke Key" style="padding: 4px 8px;">
+                            <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            lucide.createIcons();
+        }
+
+        async function deleteToken(id) {
+            const confirmed = await showCustomConfirm(
+                'Revoke Enrollment Key',
+                'Are you sure you want to permanently delete this agent enrollment key?',
+                true,
+                'Delete Key'
+            );
+            if (!confirmed) return;
+
+            try {
+                const res = await fetch(`/api/admin/tokens/${id}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    loadAdminData();
+                } else {
+                    const err = await res.json();
+                    showCustomConfirm('Delete Failed', err.error || 'Failed to delete token', true, 'Dismiss');
+                }
+            } catch (e) {
+                showCustomConfirm('Error', e.message, true, 'Dismiss');
+            }
+        }
+
+        let latestServerAgentVersion = '2.3.5';
+
+        async function loadAdminDevices() {
+            if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
+            try {
+                const res = await fetch('/api/admin/devices', {
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.currentAgentVersion) {
+                        latestServerAgentVersion = data.currentAgentVersion;
+                        const otaVerEl = document.getElementById('ota-btn-version');
+                        if (otaVerEl) otaVerEl.textContent = `v${latestServerAgentVersion}`;
+                    }
+                    renderAdminDevicesTable(data.devices || []);
+                }
+            } catch (e) {
+                console.error('Failed to load admin devices:', e);
+            }
+        }
+
+        // ----------------------------------------------------
+        // Real-Time Fleet Live Sync (Zero-Refresh)
+        // ----------------------------------------------------
+        setInterval(() => {
+            if (sessionToken && currentView === 'admin') {
+                loadAdminDevices();
+            }
+        }, 2000);
+
+        function renderAdminDevicesTable(devList) {
+            const tbody = document.getElementById('admin-devices-table-body');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            const list = devList || Array.from(devices.values());
+            if (list.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 32px;">
+                            No workstations registered in the fleet. Run the deployment command on a Windows machine to enroll it.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            list.forEach(dev => {
+                const tr = document.createElement('tr');
+                const isOnline = dev.status === 'online';
+                const lastSeenStr = isOnline ? 'Active Now' : (dev.lastSeen ? new Date(dev.lastSeen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Offline');
+                const ver = dev.version || '1.0.0';
+                const safeId = escapeHtml(dev.id);
+                const safeHost = escapeHtml(dev.hostname);
+                const safeVer = escapeHtml(ver);
+                const safeOs = escapeHtml(dev.os);
+                const safeRam = escapeHtml(dev.totalRam || '16 GB');
+                const safeIp = escapeHtml(dev.ip);
+                const isCurrentVer = ver === latestServerAgentVersion;
+                const verPill = isCurrentVer ? 
+                    `<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; background: #ECFDF5; color: #059669; padding: 2px 6px; border-radius: 4px; border: 1px solid #A7F3D0;">v${safeVer}</span>` :
+                    `<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; background: #FEF3C7; color: #D97706; padding: 2px 6px; border-radius: 4px; border: 1px solid #FDE68A;" title="Outdated: Click Push OTA Update to hot-reload">v${safeVer} (Outdated)</span>`;
+
+                tr.innerHTML = `
+                    <td style="font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                        <i data-lucide="monitor" style="width: 15px; height: 15px; color: ${isOnline ? '#059669' : '#64748B'};"></i>
+                        ${safeHost}
+                    </td>
+                    <td>
+                        <code style="font-family: 'JetBrains Mono', monospace; font-size: 11px; background: #F1F5F9; padding: 2px 6px; border-radius: 4px;">${safeId}</code>
+                    </td>
+                    <td>${verPill}</td>
+                    <td>${safeOs} (${safeRam})</td>
+                    <td>${safeIp}</td>
+                    <td>
+                        <span class="badge-enterprise" style="${isOnline ? 'background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;' : 'background: #FEF3C7; color: #D97706; border: 1px solid #FDE68A;'}">
+                            <span style="width: 6px; height: 6px; border-radius: 50%; background: ${isOnline ? '#059669' : '#D97706'}; display: inline-block; margin-right: 4px;"></span>
+                            ${escapeHtml((dev.status || 'offline').toUpperCase())}
+                        </span>
+                    </td>
+                    <td style="font-size: 12px; color: var(--text-muted);">${escapeHtml(lastSeenStr)}</td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            ${isOnline ? `
+                                <button class="btn-icon-action primary" onclick="openInspector('${safeId}')" title="Launch Live Console" style="padding: 4px 8px; font-size: 11px;">
+                                    <i data-lucide="terminal" style="width: 12px; height: 12px;"></i>
+                                    Console
+                                </button>
+                            ` : ''}
+                            <button class="btn-icon-action power-action" onclick="adminDeleteDevice('${safeId}')" title="Delete Device from Fleet" style="padding: 4px 8px;">
+                                <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            lucide.createIcons();
+        }
+
+        async function broadcastOTAUpdate() {
+            const confirmed = await showCustomConfirm(
+                'Push Fleetwide OTA Update',
+                `Dispatch latest agent payload (v${latestServerAgentVersion}) to all connected Windows workstations? Machines will silently download the update, hot-swap the script, and restart without user intervention.`,
+                'warning',
+                'Dispatch Update Now'
+            );
+            if (!confirmed) return;
+
+            try {
+                const res = await fetch('/api/admin/ota/broadcast', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    showCustomConfirm('OTA Update Dispatched', `Successfully dispatched agent v${data.version} to ${data.dispatched} active machine(s). Hot-reload is in progress.`, 'info', 'OK');
+                    setTimeout(loadAdminDevices, 2500);
+                } else {
+                    const err = await res.json();
+                    showCustomConfirm('OTA Error', err.error || 'Failed to dispatch update', 'danger', 'Dismiss');
+                }
+            } catch (e) {
+                showCustomConfirm('Error', e.message, 'danger', 'Dismiss');
+            }
+        }
+
+        function renderAuditTable(auditList) {
+            const tbody = document.getElementById('admin-audit-table-body');
+            tbody.innerHTML = '';
+            auditList.slice(0, 50).forEach(log => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--text-muted);">${escapeHtml(new Date(log.timestamp).toLocaleTimeString())}</td>
+                    <td style="font-weight: 600;">${escapeHtml(log.actor)}</td>
+                    <td><span style="font-weight: 600; color: var(--brand-primary);">${escapeHtml(log.event)}</span></td>
+                    <td><code>${escapeHtml(log.target)}</code></td>
+                    <td style="color: var(--text-secondary);">${escapeHtml(log.details)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function promptCreateUser() {
+            const name = await showCustomPrompt('Add Team Member', 'Enter technician full name:');
+            if (!name) return;
+            const email = await showCustomPrompt('Add Team Member', 'Enter technician username or email:');
+            if (!email) return;
+            const password = await showCustomPrompt('Add Team Member', 'Set initial password:');
+            if (!password) return;
+
+            try {
+                const res = await fetch('/api/admin/users', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${sessionToken}`
+                    },
+                    body: JSON.stringify({ name, email, password, role: 'technician' })
+                });
+                if (res.ok) {
+                    loadAdminData();
+                } else {
+                    const err = await res.json();
+                    showCustomConfirm('Creation Failed', err.error || 'Failed to create technician', true, 'Dismiss');
+                }
+            } catch (e) {
+                showCustomConfirm('Error', e.message, true, 'Dismiss');
+            }
+        }
+
+        async function promptCreateToken() {
+            const name = await showCustomPrompt('Generate Key', 'Label for this enrollment token:', 'e.g. Lab 2 Targets');
+            if (!name) return;
+            try {
+                const res = await fetch('/api/admin/tokens', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${sessionToken}`
+                    },
+                    body: JSON.stringify({ name })
+                });
+                if (res.ok) {
+                    loadAdminData();
+                }
+            } catch (e) {
+                showCustomConfirm('Error', e.message, true, 'Dismiss');
+            }
+        }
+
+        async function adminDeleteDevice(deviceId) {
+            const dev = devices.get(deviceId);
+            const hostname = (dev && dev.hostname) || deviceId;
+            const confirmed = await showCustomConfirm(
+                'Delete Device from Fleet',
+                `Are you sure you want to permanently delete and deregister "${hostname}" (${deviceId})? It will be removed from both the dashboard and fleet inventory.`,
+                'danger',
+                'Delete Device'
+            );
+            if (!confirmed) return;
+
+            try {
+                const res = await fetch(`/api/admin/devices/${encodeURIComponent(deviceId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    devices.delete(deviceId);
+                    renderDeviceGrid();
+                    loadAdminDevices();
+                } else {
+                    const err = await res.json();
+                    showCustomConfirm('Action Failed', err.error || 'Failed to delete device', 'danger', 'Close');
+                }
+            } catch (e) {
+                console.error('Delete device error:', e);
+            }
+        }
+
+        // ----------------------------------------------------
+        // WebSocket Hub & High-Performance Stream Pipeline
+        // ----------------------------------------------------
+        function initWebSocket() {
+            if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+                return;
+            }
+
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${location.host}`);
+            ws.binaryType = 'arraybuffer';
+
+            ws.onopen = () => {
+                ws.send(JSON.stringify({
+                    type: 'register_viewer',
+                    token: sessionToken
+                }));
+                sendViewerState();
+            };
+
+            ws.onmessage = async (event) => {
+                if (event.data instanceof ArrayBuffer) {
+                    handleBinaryStreamFrame(event.data);
+                    return;
+                }
+
+                try {
+                    const msg = JSON.parse(event.data);
+
+                    if (msg.type === 'auth_error') {
+                        localStorage.removeItem('fleetdeck_token');
+                        sessionToken = null;
+                        currentUser = null;
+                        showAuthOverlay();
+                        return;
+                    } else if (msg.type === 'device_list') {
+                        if (msg.currentVersion) {
+                            latestServerAgentVersion = msg.currentVersion;
+                        }
+                        syncDeviceList(msg.devices);
+                    } else if (msg.type === 'telemetry') {
+                        updateDeviceTelemetry(msg.id, msg.cpu, msg.ram);
+                    } else if (msg.type === 'cmd_res') {
+                        appendTerminalOutput(msg.id, msg.output, msg.error);
+                    } else if (msg.type === 'webrtc_answer' && peerConnection) {
+                        peerConnection.setRemoteDescription(new RTCSessionDescription({
+                            type: 'answer',
+                            sdp: msg.sdp
+                        })).catch(e => console.warn('[WebRTC SDP Error]', e));
+                    } else if (msg.type === 'webrtc_ice' && peerConnection) {
+                        if (msg.candidate) {
+                            peerConnection.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(e => console.warn('[WebRTC ICE Error]', e));
+                        }
+                    }
+                } catch (e) {
+                    console.error('WS parse error:', e);
+                }
+            };
+
+            ws.onclose = (ev) => {
+                if (ev.code === 1008 || !sessionToken) return;
+                setTimeout(initWebSocket, 3000);
+            };
+        }
+
+        const pendingVideoFrames = new Map(); // deviceId -> ArrayBuffer (latest frame wins)
+        const decodingDevices = new Set();    // deviceId currently decoding via createImageBitmap
+
+        function sendViewerState() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'viewer_state',
+                    activeId: activeInspectorId || null,
+                    audio: Boolean(audioActive),
+                    webrtc: Boolean(webrtcActive)
+                }));
+            }
+        }
+
+        function handleBinaryStreamFrame(buffer) {
+            const view = new DataView(buffer);
+            if (buffer.byteLength < 3) return;
+            const firstByte = view.getUint8(0);
+
+            // WASAPI Audio Binary Packet (Tag: 0xAA)
+            if (firstByte === 0xAA) {
+                const idLen = view.getUint8(1);
+                if (2 + idLen > buffer.byteLength) return;
+                const idBytes = new Uint8Array(buffer, 2, idLen);
+                const deviceId = new TextDecoder().decode(idBytes);
+
+                if (activeInspectorId === deviceId && audioActive) {
+                    const pcmOffset = 2 + idLen;
+                    const pcm16 = new Int16Array(buffer, pcmOffset);
+                    playAudioChunk(pcm16);
+                }
+                return;
+            }
+
+            // Video Stream Frame: [1 byte idLen][idBytes][jpegBytes]
+            const idLen = firstByte;
+            if (1 + idLen >= buffer.byteLength) return;
+            const idBytes = new Uint8Array(buffer, 1, idLen);
+            const deviceId = new TextDecoder().decode(idBytes);
+
+            // Skip JPEG decode altogether while WebRTC H.264 <video> renders this device
+            if (activeInspectorId === deviceId && webrtcActive) {
+                return;
+            }
+
+            // Drop-oldest-undecoded: overwrite queued frame so ImageBitmaps never pile up
+            pendingVideoFrames.set(deviceId, buffer);
+            if (!decodingDevices.has(deviceId)) {
+                drainVideoFrame(deviceId);
+            }
+        }
+
+        async function drainVideoFrame(deviceId) {
+            decodingDevices.add(deviceId);
+            try {
+                while (pendingVideoFrames.has(deviceId)) {
+                    const buffer = pendingVideoFrames.get(deviceId);
+                    pendingVideoFrames.delete(deviceId);
+
+                    const idLen = new DataView(buffer).getUint8(0);
+                    const jpegBytes = new Uint8Array(buffer, 1 + idLen);
+                    const blob = new Blob([jpegBytes], { type: 'image/jpeg' });
+                    const bitmap = await createImageBitmap(blob);
+
+                    try {
+                        if (activeInspectorId === deviceId && modalCtx && modalCanvasEl) {
+                            const modalVideo = document.getElementById('modal-video');
+                            if (!modalVideo || modalVideo.style.display === 'none') {
+                                modalCtx.drawImage(bitmap, 0, 0, modalCanvasEl.width, modalCanvasEl.height);
+                            }
+                        } else {
+                            const cached = cardCanvasCache.get(deviceId);
+                            if (cached) {
+                                cached.ctx.drawImage(bitmap, 0, 0, cached.canvas.width, cached.canvas.height);
+                            }
+                        }
+                    } finally {
+                        bitmap.close();
+                    }
+                }
+            } catch (err) {
+                pendingVideoFrames.delete(deviceId);
+            } finally {
+                decodingDevices.delete(deviceId);
+            }
+        }
+
+        function syncDeviceList(deviceList) {
+            devices.clear();
+            let onlineCount = 0;
+            deviceList.forEach(dev => {
+                devices.set(dev.id, dev);
+                if (dev.status === 'online') onlineCount++;
+            });
+
+            renderDeviceGrid();
+            renderAdminDevicesTable(deviceList);
+            const count = devices.size;
+            const topbarLive = document.getElementById('topbar-live-count');
+            if (topbarLive) {
+                topbarLive.textContent = `${onlineCount} Online / ${count} Enrolled`;
+            }
+        }
+
+        // ----------------------------------------------------
+        // Pagination & 3-Per-Row Grid Renderer
+        // ----------------------------------------------------
+        function getFilteredDevices() {
+            let list = Array.from(devices.values());
+
+            if (searchQuery) {
+                const q = searchQuery.toLowerCase();
+                list = list.filter(d => 
+                    d.hostname.toLowerCase().includes(q) || 
+                    d.ip.toLowerCase().includes(q) || 
+                    d.os.toLowerCase().includes(q)
+                );
+            }
+
+            if (currentSort === 'online') {
+                list = list.filter(d => d.status === 'online');
+            } else if (currentSort === 'load') {
+                list.sort((a, b) => b.cpu - a.cpu);
+            }
+
+            return list;
+        }
+
+        function renderDeviceGrid() {
+            const container = document.getElementById('devices-container');
+            container.innerHTML = '';
+            cardCanvasCache.clear();
+
+            const allFiltered = getFilteredDevices();
+            const totalItems = allFiltered.length;
+
+            if (totalItems === 0) {
+                container.innerHTML = `
+                    <div style="grid-column: 1 / -1; background: var(--bg-surface); border: 1px dashed var(--border-light); border-radius: 12px; padding: 48px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;">
+                        <div style="width: 44px; height: 44px; border-radius: 10px; background: var(--bg-subtle); color: var(--text-muted); display: flex; align-items: center; justify-content: center;">
+                            <i data-lucide="monitor" style="width: 22px; height: 22px;"></i>
+                        </div>
+                        <h3 style="font-size: 16px; font-weight: 700; color: var(--text-primary);">No Machines Connected</h3>
+                        <p style="font-size: 13px; color: var(--text-muted); max-width: 440px; line-height: 1.5;">
+                            Enroll any Windows PC by executing the one-line deployment script to start streaming live 60 FPS video and real-time control.
+                        </p>
+                        <div style="margin-top: 6px;">
+                            <button class="btn-primary" onclick="switchView('admin'); switchAdminTab('tokens');">
+                                <i data-lucide="key" style="width: 14px; height: 14px;"></i>
+                                Get PowerShell Deployment Command
+                            </button>
+                        </div>
+                    </div>
+                `;
+                renderPaginationBar(0, 1);
+                lucide.createIcons();
+                return;
+            }
+
+            const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
+            if (currentPage > totalPages) currentPage = totalPages;
+
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = Math.min(startIndex + itemsPerPage, totalItems);
+            const pageDevices = allFiltered.slice(startIndex, endIndex);
+
+            pageDevices.forEach(dev => {
+                const card = document.createElement('div');
+                card.className = 'device-card';
+                card.id = `card-${dev.id}`;
+                const isOnline = dev.status === 'online';
+                const statusBadge = isOnline ? `
+                    <div class="status-badge-live">
+                        <div class="pulse-emerald" style="width: 6px; height: 6px;"></div>
+                        <span>Online</span>
+                    </div>
+                ` : `
+                    <div class="status-badge-live" style="background: #FEF3C7; color: #D97706; border-color: #FDE68A;">
+                        <div style="width: 6px; height: 6px; border-radius: 50%; background: #D97706;"></div>
+                        <span>${dev.status === 'rebooting' ? 'Rebooting...' : 'Offline'}</span>
+                    </div>
+                `;
+
+                const safeId = escapeHtml(dev.id);
+                const safeHost = escapeHtml(dev.hostname);
+                const safeOs = escapeHtml(dev.os);
+                const safeIp = escapeHtml(dev.ip);
+                const safeRam = escapeHtml(dev.totalRam || '16 GB');
+                const cpuNum = Number(dev.cpu) || 0;
+                const ramNum = Number(dev.ram) || 0;
+
+                card.innerHTML = `
+                    <div class="card-top">
+                        <div class="host-info">
+                            <h3>
+                                ${safeHost}
+                                <span class="os-tag">${safeOs}</span>
+                            </h3>
+                            <div class="host-ip">${safeIp}</div>
+                        </div>
+                        ${statusBadge}
+                    </div>
+
+                    <div class="card-screen-wrap" onclick="openInspector('${safeId}')">
+                        <canvas id="canvas-${safeId}" width="854" height="480"></canvas>
+                        <div class="screen-hover-prompt">
+                            <i data-lucide="external-link" style="width: 16px; height: 16px;"></i>
+                            <span>Launch Live Console</span>
+                        </div>
+                    </div>
+
+                    <div class="card-telemetry">
+                        <div>
+                            <div class="meter-row">
+                                <span class="meter-label">
+                                    <i data-lucide="cpu" style="width: 13px; height: 13px;"></i>
+                                    CPU Load
+                                </span>
+                                <span class="meter-val" id="cpu-val-${safeId}">${cpuNum}%</span>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-bar-fill cpu-bar" id="cpu-bar-${safeId}" style="width: ${cpuNum}%;"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="meter-row">
+                                <span class="meter-label">
+                                    <i data-lucide="hard-drive" style="width: 13px; height: 13px;"></i>
+                                    Memory (${safeRam})
+                                </span>
+                                <span class="meter-val" id="ram-val-${safeId}">${ramNum}%</span>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-bar-fill ram-bar" id="ram-bar-${safeId}" style="width: ${ramNum}%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card-actions">
+                        <button class="btn-icon-action primary" onclick="openInspector('${safeId}')" ${!isOnline ? 'style="opacity: 0.6;" title="Machine Offline"' : ''}>
+                            <i data-lucide="terminal" style="width: 13px; height: 13px;"></i>
+                            Console
+                        </button>
+                        <div class="btn-group">
+                            <button class="btn-icon-action lock-action" title="Lock Workstation" onclick="sendAction('${safeId}', 'lock')">
+                                <i data-lucide="lock" style="width: 13px; height: 13px;"></i>
+                            </button>
+                            <button class="btn-icon-action restart-action" title="Restart System" onclick="sendAction('${safeId}', 'reboot')">
+                                <i data-lucide="rotate-cw" style="width: 13px; height: 13px;"></i>
+                            </button>
+                            <button class="btn-icon-action power-action" title="Power Down System" onclick="sendAction('${safeId}', 'shutdown')">
+                                <i data-lucide="power" style="width: 13px; height: 13px;"></i>
+                            </button>
+                            ${currentUser && currentUser.role === 'admin' ? `
+                                <button class="btn-icon-action power-action" title="Delete Device from Fleet" onclick="adminDeleteDevice('${safeId}')">
+                                    <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+
+                const cEl = document.getElementById(`canvas-${dev.id}`);
+                if (cEl) {
+                    const cCtx = cEl.getContext('2d', { alpha: false });
+                    cardCanvasCache.set(dev.id, { canvas: cEl, ctx: cCtx });
+                    // Draw initial standby canvas until first real frame arrives
+                    drawStandbyFrame(cEl, dev.hostname, isOnline ? 'Ready for live stream' : (dev.status === 'rebooting' ? 'Rebooting...' : 'Machine Offline'));
+                }
+            });
+
+            renderPaginationBar(totalItems, totalPages);
+            lucide.createIcons();
+        }
+
+        function drawStandbyFrame(canvas, title, subText = '') {
+            const ctx = canvas.getContext('2d', { alpha: false });
+            ctx.fillStyle = '#090D16';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '13px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${title}`, canvas.width / 2, canvas.height / 2 - 8);
+            ctx.fillStyle = '#64748B';
+            ctx.font = '11px monospace';
+            const sub = subText || 'Direct hardware capture active';
+            ctx.fillText(`[${sub}]`, canvas.width / 2, canvas.height / 2 + 12);
+            ctx.textAlign = 'start';
+        }
+
+        function renderInspectorFrame() {
+            if (!modalCanvasEl || !modalCtx) return;
+            const dev = devices.get(activeInspectorId);
+            if (dev) {
+                const cached = cardCanvasCache.get(activeInspectorId);
+                if (cached && cached.canvas) {
+                    modalCtx.drawImage(cached.canvas, 0, 0, modalCanvasEl.width, modalCanvasEl.height);
+                } else {
+                    drawStandbyFrame(modalCanvasEl, dev.hostname, 'Connecting to live video feed...');
+                }
+            }
+        }
+
+        function renderPaginationBar(totalItems, totalPages) {
+            const infoEl = document.getElementById('pagination-info');
+            const btnsEl = document.getElementById('pagination-buttons');
+            btnsEl.innerHTML = '';
+
+            if (totalItems === 0) {
+                infoEl.textContent = 'No matching machines';
+                return;
+            }
+
+            const start = (currentPage - 1) * itemsPerPage + 1;
+            const end = Math.min(start + itemsPerPage - 1, totalItems);
+            infoEl.textContent = `Showing ${start}-${end} of ${totalItems} devices`;
+
+            const prevBtn = document.createElement('button');
+            prevBtn.className = 'btn-page';
+            prevBtn.innerHTML = '‹';
+            prevBtn.disabled = currentPage === 1;
+            prevBtn.onclick = () => { if (currentPage > 1) { currentPage--; renderDeviceGrid(); } };
+            btnsEl.appendChild(prevBtn);
+
+            for (let p = 1; p <= totalPages; p++) {
+                const pBtn = document.createElement('button');
+                pBtn.className = 'btn-page' + (p === currentPage ? ' active' : '');
+                pBtn.textContent = p;
+                pBtn.onclick = () => { currentPage = p; renderDeviceGrid(); };
+                btnsEl.appendChild(pBtn);
+            }
+
+            const nextBtn = document.createElement('button');
+            nextBtn.className = 'btn-page';
+            nextBtn.innerHTML = '›';
+            nextBtn.disabled = currentPage === totalPages;
+            nextBtn.onclick = () => { if (currentPage < totalPages) { currentPage++; renderDeviceGrid(); } };
+            btnsEl.appendChild(nextBtn);
+        }
+
+        function updateDeviceTelemetry(id, cpu, ram) {
+            const dev = devices.get(id);
+            if (dev) {
+                dev.cpu = cpu;
+                dev.ram = ram;
+            }
+
+            const cpuVal = document.getElementById(`cpu-val-${id}`);
+            const cpuBar = document.getElementById(`cpu-bar-${id}`);
+            const ramVal = document.getElementById(`ram-val-${id}`);
+            const ramBar = document.getElementById(`ram-bar-${id}`);
+
+            if (cpuVal) cpuVal.textContent = cpu.toFixed(1) + '%';
+            if (cpuBar) {
+                cpuBar.style.width = cpu + '%';
+                cpuBar.className = 'progress-bar-fill cpu-bar ' + (cpu > 85 ? 'crit' : cpu > 70 ? 'warn' : '');
+            }
+
+            if (ramVal) ramVal.textContent = ram.toFixed(1) + '%';
+            if (ramBar) {
+                ramBar.style.width = ram + '%';
+                ramBar.className = 'progress-bar-fill ram-bar ' + (ram > 90 ? 'crit' : ram > 75 ? 'warn' : '');
+            }
+        }
+
+        // ----------------------------------------------------
+        // Zero-Lag Hardware-Accelerated Remote Control Loop
+        // ----------------------------------------------------
+        function toggleRemoteControl() {
+            remoteControlActive = !remoteControlActive;
+            const btn = document.getElementById('btn-remote-control');
+            const label = document.getElementById('control-toggle-label');
+            const viewport = document.getElementById('stream-viewport');
+
+            if (remoteControlActive) {
+                btn.classList.add('active');
+                label.textContent = 'Remote Control: ACTIVE';
+                viewport.classList.add('controlling');
+                if (remoteCursorEl) remoteCursorEl.style.display = 'block';
+                viewport.focus();
+            } else {
+                btn.classList.remove('active');
+                label.textContent = 'Remote Control: OFF';
+                viewport.classList.remove('controlling');
+                if (remoteCursorEl) remoteCursorEl.style.display = 'none';
+                pendingMousePacket = null;
+                if (ws && ws.readyState === WebSocket.OPEN && activeInspectorId) {
+                    ws.send(JSON.stringify({ type: 'input_reset', targetId: activeInspectorId }));
+                }
+            }
+        }
+
+        function startInputFlushLoop() {
+            // Dispatches mouse packets on a dedicated 30ms timer so the WebSocket isn't saturated
+            setInterval(() => {
+                if (pendingMousePacket && ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify(pendingMousePacket));
+                    pendingMousePacket = null;
+                }
+            }, 30);
+        }
+
+        function setupRemoteInputListeners() {
+            const viewport = document.getElementById('stream-viewport');
+            const canvas = document.getElementById('modal-canvas');
+
+            canvas.addEventListener('mousemove', (e) => {
+                if (!remoteControlActive) return;
+
+                const rect = canvas.getBoundingClientRect();
+                const rawX = e.clientX - rect.left;
+                const rawY = e.clientY - rect.top;
+
+                // Move hardware cursor on the GPU via CSS transform (144Hz zero-lag!)
+                if (remoteCursorEl) {
+                    remoteCursorEl.style.transform = `translate3d(${rawX}px, ${rawY}px, 0)`;
+                }
+
+                if (!activeInspectorId) return;
+
+                const normX = Math.max(0, Math.min(1, rawX / rect.width));
+                const normY = Math.max(0, Math.min(1, rawY / rect.height));
+
+                // Queue normalized coordinates for batched network dispatch (prevents CPU lock)
+                pendingMousePacket = {
+                    type: 'input_mouse',
+                    targetId: activeInspectorId,
+                    action: 'move',
+                    x: normX,
+                    y: normY,
+                    button: 0
+                };
+            });
+
+            canvas.addEventListener('mousedown', (e) => {
+                if (!remoteControlActive || !activeInspectorId) return;
+                e.preventDefault();
+                viewport.focus();
+
+                const rect = canvas.getBoundingClientRect();
+                const normX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const normY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'input_mouse',
+                        targetId: activeInspectorId,
+                        action: 'down',
+                        x: normX,
+                        y: normY,
+                        button: e.button
+                    }));
+                }
+            });
+
+            canvas.addEventListener('mouseup', (e) => {
+                if (!remoteControlActive || !activeInspectorId) return;
+                e.preventDefault();
+
+                const rect = canvas.getBoundingClientRect();
+                const normX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const normY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'input_mouse',
+                        targetId: activeInspectorId,
+                        action: 'up',
+                        x: normX,
+                        y: normY,
+                        button: e.button
+                    }));
+                }
+            });
+
+            canvas.addEventListener('contextmenu', (e) => {
+                if (remoteControlActive) {
+                    e.preventDefault();
+                }
+            });
+
+            canvas.addEventListener('wheel', (e) => {
+                if (!remoteControlActive || !activeInspectorId) return;
+                e.preventDefault();
+
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'input_mouse',
+                        targetId: activeInspectorId,
+                        action: 'wheel',
+                        deltaY: e.deltaY
+                    }));
+                }
+            }, { passive: false });
+
+            canvas.addEventListener('mouseleave', () => {
+                pendingMousePacket = null;
+            });
+
+            window.addEventListener('blur', () => {
+                pendingMousePacket = null;
+                if (remoteControlActive && activeInspectorId && ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'input_reset', targetId: activeInspectorId }));
+                }
+            });
+
+            // Keyboard Capture on viewport focus
+            viewport.addEventListener('keydown', (e) => {
+                if (!remoteControlActive || !activeInspectorId) return;
+                if (e.key === 'F12' || (e.ctrlKey && e.key === 'r')) return;
+                e.preventDefault();
+
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'input_key',
+                        targetId: activeInspectorId,
+                        action: 'down',
+                        key: e.key,
+                        code: e.code,
+                        ctrl: e.ctrlKey,
+                        alt: e.altKey,
+                        shift: e.shiftKey
+                    }));
+                }
+            });
+
+            viewport.addEventListener('keyup', (e) => {
+                if (!remoteControlActive || !activeInspectorId) return;
+                e.preventDefault();
+
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'input_key',
+                        targetId: activeInspectorId,
+                        action: 'up',
+                        key: e.key,
+                        code: e.code,
+                        ctrl: e.ctrlKey,
+                        alt: e.altKey,
+                        shift: e.shiftKey
+                    }));
+                }
+            });
+        }
+
+        // ----------------------------------------------------
+        // Remote Actions & Destructive Action Safeguards
+        // ----------------------------------------------------
+        async function sendAction(targetId, action) {
+            const dev = devices.get(targetId) || { hostname: targetId };
+            const hostDisplay = dev.hostname || targetId;
+            let confirmed = false;
+
+            if (action === 'shutdown') {
+                confirmed = await showCustomConfirm(
+                    'Confirm Power Off',
+                    `Target machine "${hostDisplay}" will be completely powered down. Fleet management connection will be terminated until the device is physically powered on. Are you sure?`,
+                    'danger',
+                    'Power Down Machine'
+                );
+            } else if (action === 'reboot') {
+                confirmed = await showCustomConfirm(
+                    'Confirm System Restart',
+                    `Target machine "${hostDisplay}" will immediately restart. All active user sessions will close and the node will reboot. Are you sure?`,
+                    'warning',
+                    'Restart Machine'
+                );
+            } else if (action === 'lock') {
+                confirmed = await showCustomConfirm(
+                    'Lock Workstation',
+                    `Lock active desktop session on "${hostDisplay}"?`,
+                    'info',
+                    'Lock Workstation'
+                );
+            } else {
+                confirmed = await showCustomConfirm(
+                    'Confirm Remote Action',
+                    `Execute ${action.toUpperCase()} on "${hostDisplay}"?`,
+                    'danger',
+                    `Execute ${action.toUpperCase()}`
+                );
+            }
+
+            if (!confirmed) return;
+
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'action',
+                    targetId,
+                    action
+                }));
+            }
+        }
+
+        function sendActionToActive(action) {
+            if (activeInspectorId) {
+                sendAction(activeInspectorId, action);
+            }
+        }
+
+        // ----------------------------------------------------
+        // Web Audio API & WASAPI Ingestion Pipeline
+        // ----------------------------------------------------
+        let audioCtx = null;
+        let audioGainNode = null;
+        let audioActive = false;
+        let nextAudioTime = 0;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass({ sampleRate: 24000 });
+                audioGainNode = audioCtx.createGain();
+                audioGainNode.gain.value = 0.8;
+                audioGainNode.connect(audioCtx.destination);
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function toggleAudio() {
+            initAudio();
+            audioActive = !audioActive;
+            const btn = document.getElementById('btn-audio-toggle');
+            const label = document.getElementById('audio-label');
+            const icon = document.getElementById('audio-icon');
+
+            if (audioActive) {
+                btn.classList.add('active');
+                label.textContent = 'Audio: LIVE';
+                icon.setAttribute('data-lucide', 'volume-2');
+                nextAudioTime = audioCtx.currentTime;
+            } else {
+                btn.classList.remove('active');
+                label.textContent = 'Audio: OFF';
+                icon.setAttribute('data-lucide', 'volume-x');
+                const bar = document.getElementById('audio-bar');
+                if (bar) bar.style.height = '0%';
+            }
+            lucide.createIcons();
+            sendViewerState();
+        }
+
+        function setAudioVolume(val) {
+            if (audioGainNode) {
+                audioGainNode.gain.value = parseFloat(val);
+            }
+        }
+
+        function playAudioChunk(pcm16) {
+            if (!audioCtx || audioCtx.state !== 'running' || document.hidden) return;
+            const numSamples = pcm16.length;
+            const audioBuffer = audioCtx.createBuffer(1, numSamples, 24000);
+            const channelData = audioBuffer.getChannelData(0);
+
+            let sumSquares = 0;
+            for (let i = 0; i < numSamples; i++) {
+                const floatVal = pcm16[i] / 32768.0;
+                channelData[i] = floatVal;
+                sumSquares += floatVal * floatVal;
+            }
+
+            const rms = Math.sqrt(sumSquares / numSamples);
+            const meterPct = Math.min(100, Math.round(rms * 450));
+            const bar = document.getElementById('audio-bar');
+            if (bar) bar.style.height = `${meterPct}%`;
+
+            const source = audioCtx.createBufferSource();
+            source.buffer = audioBuffer;
+            source.connect(audioGainNode);
+            source.onended = () => {
+                try { source.disconnect(); } catch (e) {}
+            };
+
+            const currentTime = audioCtx.currentTime;
+            if (nextAudioTime < currentTime || nextAudioTime - currentTime > 0.25) {
+                nextAudioTime = currentTime + 0.02;
+            }
+            source.start(nextAudioTime);
+            nextAudioTime += audioBuffer.duration;
+        }
+
+        // ----------------------------------------------------
+        // Multi-Monitor Display Switching
+        // ----------------------------------------------------
+        let activeMonitorIndex = 1;
+        function cycleMonitor() {
+            activeMonitorIndex = activeMonitorIndex === 1 ? 2 : 1;
+            const label = document.getElementById('monitor-toggle-label');
+            if (label) label.textContent = `Display ${activeMonitorIndex}`;
+            if (ws && ws.readyState === WebSocket.OPEN && activeInspectorId) {
+                ws.send(JSON.stringify({
+                    type: 'select_monitor',
+                    targetId: activeInspectorId,
+                    index: activeMonitorIndex
+                }));
+            }
+        }
+
+        // ----------------------------------------------------
+        // WebRTC & H.264 Video Pipeline
+        // ----------------------------------------------------
+        let peerConnection = null;
+        let webrtcActive = false;
+
+        async function startWebRTC(targetId) {
+            cleanupWebRTC();
+            const modalVideoEl = document.getElementById('modal-video');
+            const badge = document.getElementById('badge-stream-mode');
+            const modeLabel = document.getElementById('stream-mode-label');
+
+            try {
+                const config = {
+                    iceServers: [
+                        { urls: 'stun:stun.l.google.com:19302' },
+                        { urls: 'stun:stun1.l.google.com:19302' }
+                    ]
+                };
+
+                peerConnection = new RTCPeerConnection(config);
+
+                peerConnection.ontrack = (event) => {
+                    if (event.streams && event.streams[0]) {
+                        modalVideoEl.srcObject = event.streams[0];
+                        modalVideoEl.style.display = 'block';
+                        modalCanvasEl.style.display = 'none';
+                        webrtcActive = true;
+                        sendViewerState();
+                        if (badge && modeLabel) {
+                            badge.style.background = '#ECFDF5';
+                            badge.style.color = '#065F46';
+                            badge.style.borderColor = '#A7F3D0';
+                            modeLabel.textContent = 'H.264 WebRTC: LIVE';
+                        }
+                    }
+                };
+
+                peerConnection.onicecandidate = (event) => {
+                    if (event.candidate && ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({
+                            type: 'webrtc_ice',
+                            targetId: targetId,
+                            candidate: event.candidate
+                        }));
+                    }
+                };
+
+                peerConnection.addTransceiver('video', { direction: 'recvonly' });
+
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'webrtc_offer',
+                        targetId: targetId,
+                        sdp: offer.sdp
+                    }));
+                }
+            } catch (err) {
+                console.warn('[WebRTC Setup Error, standard 60 FPS stream active]', err);
+            }
+        }
+
+        function cleanupWebRTC() {
+            if (peerConnection) {
+                try { peerConnection.close(); } catch(e) {}
+                peerConnection = null;
+            }
+            webrtcActive = false;
+            const modalVideoEl = document.getElementById('modal-video');
+            if (modalVideoEl) {
+                modalVideoEl.style.display = 'none';
+                modalVideoEl.srcObject = null;
+            }
+            if (modalCanvasEl) {
+                modalCanvasEl.style.display = 'block';
+            }
+            sendViewerState();
+        }
+
+        // ----------------------------------------------------
+        // Remote Console & Stream Inspector Modal
+        // ----------------------------------------------------
+        function openInspector(deviceId) {
+            activeInspectorId = deviceId;
+            const dev = devices.get(deviceId) || { hostname: 'Node', os: 'Windows', ip: '127.0.0.1' };
+
+            document.getElementById('modal-hostname').textContent = dev.hostname;
+            document.getElementById('modal-os').textContent = dev.os;
+            document.getElementById('modal-ip').textContent = dev.ip;
+
+            document.getElementById('inspector-modal').classList.add('open');
+
+            sendViewerState();
+            renderInspectorFrame();
+            startWebRTC(deviceId);
+            lucide.createIcons();
+        }
+
+        function closeInspector() {
+            cleanupWebRTC();
+            if (audioActive) toggleAudio();
+
+            if (activeInspectorId && ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'input_reset', targetId: activeInspectorId }));
+            }
+            activeInspectorId = null;
+            sendViewerState();
+            remoteControlActive = false;
+            pendingMousePacket = null;
+            const btn = document.getElementById('btn-remote-control');
+            if (btn) btn.classList.remove('active');
+            document.getElementById('control-toggle-label').textContent = 'Remote Control: OFF';
+            document.getElementById('stream-viewport').classList.remove('controlling');
+            if (remoteCursorEl) remoteCursorEl.style.display = 'none';
+            document.getElementById('inspector-modal').classList.remove('open');
+        }
+
+        function handleTerminalKey(e) {
+            if (e.key === 'Enter') {
+                submitTerminalCmd();
+            }
+        }
+
+        function insertQuickCmd(cmd) {
+            document.getElementById('terminal-input').value = cmd;
+            submitTerminalCmd();
+        }
+
+        function clearTerminal() {
+            document.getElementById('terminal-output').textContent = 'Windows PowerShell [FleetDeck Remote Subsystem]\n';
+        }
+
+        function submitTerminalCmd() {
+            const input = document.getElementById('terminal-input');
+            const command = input.value.trim();
+            if (!command || !activeInspectorId) return;
+
+            appendTerminalOutput(activeInspectorId, `\nPS C:\\> ${command}`);
+            input.value = '';
+
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'send_cmd',
+                    targetId: activeInspectorId,
+                    command
+                }));
+            }
+        }
+
+        function appendTerminalOutput(targetId, output, error) {
+            const box = document.getElementById('terminal-output');
+            if (output) box.textContent += output + '\n';
+            if (error) box.textContent += '[ERROR] ' + error + '\n';
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function handleFilterSearch(query) {
+            searchQuery = query;
+            currentPage = 1;
+            renderDeviceGrid();
+        }
+    </script>
+</body>
+</html>

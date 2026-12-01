@@ -1,0 +1,1215 @@
+const express = require('express');
+const http = require('http');
+const WebSocket = require('ws');
+const path = require('path');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+
+// Load .env from server directory or project root if present (without overriding real env vars)
+function loadLocalEnvFiles() {
+    const candidates = [path.join(__dirname, '.env'), path.join(__dirname, '..', '.env')];
+    for (const envPath of candidates) {
+        if (!fs.existsSync(envPath)) continue;
+        try {
+            const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+            for (const raw of lines) {
+                const line = raw.trim();
+                if (!line || line.startsWith('#')) continue;
+                const eqIdx = line.indexOf('=');
+                if (eqIdx <= 0) continue;
+                const key = line.slice(0, eqIdx).trim();
+                let val = line.slice(eqIdx + 1).trim();
+                if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                    val = val.slice(1, -1);
+                }
+                if (key && process.env[key] === undefined) {
+                    process.env[key] = val;
+                }
+            }
+        } catch (e) {
+            console.error(`Failed to parse ${envPath}:`, e);
+        }
+    }
+}
+loadLocalEnvFiles();
+
+const app = express();
+app.set('trust proxy', 1);
+const server = http.createServer(app);
+const wss = new WebSocket.Server({ server });
+
+const PORT = process.env.PORT || 3030;
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ----------------------------------------------------
+// Password Hashing & Constant-Time Helpers
+// ----------------------------------------------------
+function hashPassword(plain) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const derived = crypto.scryptSync(String(plain), salt, 64).toString('hex');
+    return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(plain, stored) {
+    if (!plain || !stored) return false;
+    if (typeof stored === 'string' && stored.startsWith('scrypt:')) {
+        const parts = stored.split(':');
+        if (parts.length !== 3) return false;
+        const [, salt, hexHash] = parts;
+        const derived = crypto.scryptSync(String(plain), salt, 64);
+        const expected = Buffer.from(hexHash, 'hex');
+        if (derived.length !== expected.length) return false;
+        return crypto.timingSafeEqual(derived, expected);
+    }
+    return String(plain) === String(stored);
+}
+
+function sanitizeHost(rawHost) {
+    const clean = String(rawHost || '').replace(/[^a-zA-Z0-9.:[\]-]/g, '');
+    return clean || `127.0.0.1:${PORT}`;
+}
+
+function sanitizeToken(rawToken) {
+    return String(rawToken || '').replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+// ----------------------------------------------------
+// Persistent Users, Tokens & Audit Storage
+// ----------------------------------------------------
+const usersFilePath = path.join(__dirname, 'users.json');
+const tokensFilePath = path.join(__dirname, 'tokens.json');
+let users = [];
+let agentTokens = [];
+
+function loadUsersFromDisk() {
+    try {
+        if (fs.existsSync(usersFilePath)) {
+            const raw = fs.readFileSync(usersFilePath, 'utf8');
+            users = JSON.parse(raw);
+            let upgraded = false;
+            for (const u of users) {
+                if (u.password && !String(u.password).startsWith('scrypt:')) {
+                    u.password = hashPassword(u.password);
+                    upgraded = true;
+                }
+            }
+            if (upgraded) saveUsersToDisk();
+            console.log(`[FleetDeck Hub] Loaded ${users.length} user(s) from users.json`);
+            return;
+        }
+    } catch (e) {
+        console.error('Failed to load users from users.json:', e);
+    }
+
+    const adminUser = (process.env.FLEETDECK_ADMIN_USER || 'admin').trim();
+    const adminEmail = (process.env.FLEETDECK_ADMIN_EMAIL || 'admin@localhost').trim().toLowerCase();
+    const generatedPass = process.env.FLEETDECK_ADMIN_PASS || crypto.randomBytes(12).toString('base64url');
+    users = [
+        {
+            id: 'usr-' + crypto.randomUUID().slice(0, 8),
+            username: adminUser,
+            name: adminUser,
+            email: adminEmail,
+            password: hashPassword(generatedPass),
+            role: 'admin',
+            avatar: adminUser.slice(0, 2).toUpperCase() || 'AD',
+            createdAt: new Date().toISOString()
+        }
+    ];
+    saveUsersToDisk();
+    if (!process.env.FLEETDECK_ADMIN_PASS) {
+        console.log(`[FleetDeck Hub] Initialized default admin -> username: ${adminUser} | password: ${generatedPass}`);
+    }
+}
+
+function saveUsersToDisk() {
+    try {
+        fs.writeFileSync(usersFilePath, JSON.stringify(users, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save users to disk:', e);
+    }
+}
+
+function loadTokensFromDisk() {
+    try {
+        if (fs.existsSync(tokensFilePath)) {
+            const raw = fs.readFileSync(tokensFilePath, 'utf8');
+            agentTokens = JSON.parse(raw);
+            console.log(`[FleetDeck Hub] Loaded ${agentTokens.length} enrollment token(s) from tokens.json`);
+            return;
+        }
+    } catch (e) {
+        console.error('Failed to load tokens from tokens.json:', e);
+    }
+
+    const initialToken = process.env.FLEETDECK_DEFAULT_TOKEN || ('fldk_live_' + crypto.randomBytes(16).toString('hex'));
+    agentTokens = [
+        {
+            id: 'tok-default-01',
+            name: 'Default Fleet Enrollment Key',
+            token: initialToken,
+            createdAt: new Date().toISOString(),
+            createdBy: users[0] ? users[0].name : 'system',
+            uses: 0
+        }
+    ];
+    saveTokensToDisk();
+}
+
+function saveTokensToDisk() {
+    try {
+        fs.writeFileSync(tokensFilePath, JSON.stringify(agentTokens, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save tokens to disk:', e);
+    }
+}
+
+loadUsersFromDisk();
+loadTokensFromDisk();
+
+const sessions = new Map(); // token -> { user, expiresAt }
+const loginAttempts = new Map(); // ip -> { count, resetAt }
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 15;
+
+const auditLogs = [];
+
+// Helper: Record Audit Log
+function logAudit(actor, event, target, details) {
+    auditLogs.unshift({
+        id: 'log-' + crypto.randomUUID().slice(0, 8),
+        timestamp: new Date().toISOString(),
+        actor,
+        event,
+        target,
+        details
+    });
+    if (auditLogs.length > 200) auditLogs.pop();
+}
+
+// ----------------------------------------------------
+// Authentication & RBAC Middleware
+// ----------------------------------------------------
+function getBearerToken(req) {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+        return authHeader.substring(7);
+    }
+    return req.query.token || null;
+}
+
+function authMiddleware(req, res, next) {
+    const token = getBearerToken(req);
+    if (!token || !sessions.has(token)) {
+        return res.status(401).json({ error: 'Unauthorized: Valid session token required' });
+    }
+    const sess = sessions.get(token);
+    if (sess.expiresAt && Date.now() > sess.expiresAt) {
+        sessions.delete(token);
+        return res.status(401).json({ error: 'Unauthorized: Session expired' });
+    }
+    req.user = sess.user;
+    next();
+}
+
+function adminOnlyMiddleware(req, res, next) {
+    if (!req.user || req.user.role !== 'admin') {
+        return res.status(403).json({ 
+            error: 'Forbidden: Access to /admin panel restricted to Administrators only' 
+        });
+    }
+    next();
+}
+
+// ----------------------------------------------------
+// REST Endpoints: Auth
+// ----------------------------------------------------
+app.post('/api/auth/login', (req, res) => {
+    const clientIp = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
+    const now = Date.now();
+    const record = loginAttempts.get(clientIp);
+    if (record && now < record.resetAt && record.count >= LOGIN_MAX_FAILURES) {
+        return res.status(429).json({ error: 'Too many failed login attempts. Try again in a few minutes.' });
+    }
+
+    const identifier = (req.body.email || req.body.username || req.body.login || '').toString().trim().toLowerCase();
+    const password = req.body.password;
+
+    if (!identifier || !password) {
+        return res.status(400).json({ error: 'Username/Email and password are required' });
+    }
+
+    const user = users.find(u =>
+        (u.username && u.username.toLowerCase() === identifier) ||
+        (u.email && u.email.toLowerCase() === identifier) ||
+        (u.name && u.name.toLowerCase() === identifier)
+    );
+
+    if (!user || !verifyPassword(password, user.password)) {
+        const entry = (record && now < record.resetAt) ? record : { count: 0, resetAt: now + LOGIN_WINDOW_MS };
+        entry.count += 1;
+        loginAttempts.set(clientIp, entry);
+        return res.status(401).json({ error: 'Invalid username/email or password' });
+    }
+
+    loginAttempts.delete(clientIp);
+
+    const token = 'sess_' + crypto.randomBytes(24).toString('hex');
+    sessions.set(token, {
+        user: {
+            id: user.id,
+            username: user.username || user.name,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            avatar: user.avatar
+        },
+        expiresAt: Date.now() + 1000 * 60 * 60 * 24 // 24 hours
+    });
+
+    logAudit(`${user.name} (${user.role})`, 'Session Login', 'Web Dashboard', 'Authenticated successfully');
+
+    res.json({
+        token,
+        user: {
+            id: user.id,
+            username: user.username || user.name,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            avatar: user.avatar
+        }
+    });
+});
+
+app.get('/api/auth/me', authMiddleware, (req, res) => {
+    res.json({ user: req.user });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+    const token = getBearerToken(req);
+    if (token && sessions.has(token)) {
+        const u = sessions.get(token).user;
+        logAudit(`${u.name} (${u.role})`, 'Session Logout', 'Web Dashboard', 'Signed out');
+        sessions.delete(token);
+    }
+    res.json({ success: true });
+});
+
+// ----------------------------------------------------
+// REST Endpoints: Admin Panel Only (/api/admin/*)
+// ----------------------------------------------------
+app.get('/api/admin/users', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const safeUsers = users.map(u => ({
+        id: u.id,
+        username: u.username || u.name,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        avatar: u.avatar,
+        createdAt: u.createdAt
+    }));
+    res.json({ users: safeUsers });
+});
+
+app.post('/api/admin/users', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const { name, email, role, password, username } = req.body;
+    if (!name || !email || !role) {
+        return res.status(400).json({ error: 'Name, email, and role are required' });
+    }
+    const cleanEmail = email.toLowerCase().trim();
+    if (users.some(u => u.email.toLowerCase() === cleanEmail || (u.username && u.username.toLowerCase() === cleanEmail))) {
+        return res.status(400).json({ error: 'A user with this username or email already exists' });
+    }
+
+    const rawPass = password || crypto.randomBytes(12).toString('base64url');
+    const newUser = {
+        id: 'usr-' + crypto.randomUUID().slice(0, 8),
+        username: username || name,
+        name,
+        email: cleanEmail,
+        password: hashPassword(rawPass),
+        role: role === 'admin' ? 'admin' : 'technician',
+        avatar: name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'US',
+        createdAt: new Date().toISOString()
+    };
+
+    users.push(newUser);
+    saveUsersToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Create User', newUser.email, `Created ${newUser.role} account`);
+    res.status(201).json({
+        user: {
+            id: newUser.id,
+            username: newUser.username,
+            name: newUser.name,
+            email: newUser.email,
+            role: newUser.role,
+            avatar: newUser.avatar,
+            createdAt: newUser.createdAt
+        }
+    });
+});
+
+app.delete('/api/admin/users/:id', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const { id } = req.params;
+    if (id === req.user.id) {
+        return res.status(400).json({ error: 'Cannot delete your own active administrator account' });
+    }
+    const idx = users.findIndex(u => u.id === id);
+    if (idx === -1) {
+        return res.status(404).json({ error: 'User not found' });
+    }
+    const deleted = users.splice(idx, 1)[0];
+    saveUsersToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Delete User', deleted.email, `Removed ${deleted.role} account`);
+    res.json({ success: true, deletedId: id });
+});
+
+let serverPublicIp = process.env.FLEETDECK_PUBLIC_IP || '';
+async function detectPublicIp() {
+    if (serverPublicIp) return;
+    try {
+        const res = await fetch('https://api.ipify.org');
+        if (res.ok) {
+            serverPublicIp = (await res.text()).trim();
+            console.log(`[FleetDeck Hub] Detected Public IP: ${serverPublicIp}`);
+        }
+    } catch (e) {
+        const lan = getServerNetworkIPs();
+        serverPublicIp = lan[0] || '127.0.0.1';
+        console.log(`[FleetDeck Hub] Public IP detection skipped; using ${serverPublicIp}`);
+    }
+}
+detectPublicIp();
+
+function getServerNetworkIPs() {
+    const interfaces = os.networkInterfaces();
+    const ips = [];
+    for (const name of Object.keys(interfaces)) {
+        for (const iface of interfaces[name]) {
+            if (iface.family === 'IPv4' && !iface.internal) {
+                ips.push(iface.address);
+            }
+        }
+    }
+    return ips;
+}
+
+app.get('/api/admin/tokens', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    res.json({ 
+        tokens: agentTokens,
+        lanIps: getServerNetworkIPs(),
+        publicIp: serverPublicIp,
+        port: PORT
+    });
+});
+
+app.post('/api/admin/tokens', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const { name } = req.body;
+    const newToken = {
+        id: 'tok-' + crypto.randomUUID().slice(0, 8),
+        name: name || 'Agent Enrollment Key',
+        token: 'fldk_live_' + crypto.randomBytes(16).toString('hex'),
+        createdAt: new Date().toISOString(),
+        createdBy: req.user.name,
+        uses: 0
+    };
+    agentTokens.unshift(newToken);
+    saveTokensToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Generate Enrollment Token', newToken.name, `Issued key ${newToken.token.slice(0, 14)}...`);
+    res.status(201).json({ token: newToken });
+});
+
+app.delete('/api/admin/tokens/:id', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const { id } = req.params;
+    const idx = agentTokens.findIndex(t => t.id === id);
+    if (idx === -1) {
+        return res.status(404).json({ error: 'Token not found' });
+    }
+    const deleted = agentTokens.splice(idx, 1)[0];
+    saveTokensToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Revoke Token', deleted.name, `Deleted key ${deleted.token.slice(0, 14)}...`);
+    res.json({ success: true, deletedId: id });
+});
+
+function getForwardedProto(req) {
+    const raw = (req.headers['x-forwarded-proto'] || '').toString().split(',')[0].trim().toLowerCase();
+    const isHttps = raw === 'https' || req.protocol === 'https';
+    return {
+        httpProto: isHttps ? 'https' : 'http',
+        wsProto: isHttps ? 'wss' : 'ws'
+    };
+}
+
+// Dynamic PowerShell Installer Script Delivery
+app.get('/install.ps1', (req, res) => {
+    const host = sanitizeHost(req.headers.host);
+    const token = sanitizeToken(req.query.token || req.query.Token || (agentTokens[0] ? agentTokens[0].token : 'fldk_live_default'));
+    const { httpProto, wsProto } = getForwardedProto(req);
+    const hubWsUrl = `${wsProto}://${host}`;
+
+    const script = `# FleetDeck Agent 1-Click Bootstrap Script
+$Token = "${token}"
+$Hub = "${hubWsUrl}"
+
+Write-Host "========================================================" -ForegroundColor Cyan
+Write-Host "       FleetDeck Windows Agent Automated Installer      " -ForegroundColor Cyan
+Write-Host "========================================================" -ForegroundColor Cyan
+Write-Host "Hub Target: $Hub" -ForegroundColor Gray
+Write-Host "Token: $Token" -ForegroundColor Gray
+
+# Python Discovery Routine
+function Find-PythonExe {
+    $cmd = Get-Command "python.exe" -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $cmd = Get-Command "py.exe" -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+
+    $knownPaths = @(
+        "$env:LOCALAPPDATA\\Programs\\Python\\Python3*\\python.exe",
+        "$env:ProgramFiles\\Python3*\\python.exe",
+        "$env:ProgramFiles(x86)\\Python3*\\python.exe",
+        "C:\\Python3*\\python.exe"
+    )
+    foreach ($pat in $knownPaths) {
+        $found = Resolve-Path $pat -ErrorAction SilentlyContinue
+        if ($found) { return $found[-1].Path }
+    }
+    return $null
+}
+
+$PythonExe = Find-PythonExe
+
+# Automated Zero-Touch Python Installation if absent
+if (-not $PythonExe) {
+    Write-Host "[FleetDeck] Python 3 not detected on system. Initiating automated silent installation..." -ForegroundColor Yellow
+
+    # Method 1: Windows Package Manager (winget)
+    $winget = Get-Command "winget.exe" -ErrorAction SilentlyContinue
+    if ($winget) {
+        Write-Host "[FleetDeck] Attempting install via Windows Package Manager (winget)..." -ForegroundColor Cyan
+        try {
+            & winget install Python.Python.3.11 --silent --accept-package-agreements --accept-source-agreements --scope machine | Out-Null
+        } catch {}
+        $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+        $PythonExe = Find-PythonExe
+    }
+
+    # Method 2: Direct official python.org 64-bit silent installer fallback
+    if (-not $PythonExe) {
+        Write-Host "[FleetDeck] Downloading official Python 3.11 64-bit installer from python.org..." -ForegroundColor Cyan
+        $pyInstaller = "$env:TEMP\\python-3.11.9-amd64.exe"
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe" -OutFile $pyInstaller -UseBasicParsing
+            Write-Host "[FleetDeck] Executing silent Python 3.11 engine setup (please wait ~20-30s)..." -ForegroundColor Cyan
+            $instProc = Start-Process -FilePath $pyInstaller -ArgumentList "/quiet", "InstallAllUsers=1", "PrependPath=1", "Include_pip=1", "Include_test=0" -Wait -PassThru
+            Remove-Item $pyInstaller -Force -ErrorAction SilentlyContinue
+        } catch {
+            Write-Host "[ERROR] Could not download Python: $_" -ForegroundColor Red
+        }
+
+        $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+        $PythonExe = Find-PythonExe
+    }
+}
+
+if (-not $PythonExe) {
+    Write-Host "[ERROR] Automatic Python installation failed. Please install Python 3.10+ from python.org." -ForegroundColor Red
+    return
+}
+
+Write-Host "[OK] Python runtime active: $PythonExe" -ForegroundColor Green
+
+# 1. Terminate any previously running FleetDeck agent instances to release file locks
+Write-Host "Terminating any existing FleetDeck background processes..." -ForegroundColor Gray
+try {
+    Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%agent.py%'" -ErrorAction SilentlyContinue | ForEach-Object {
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+} catch {}
+Start-Sleep -Milliseconds 600
+
+$InstallDir = "$env:ProgramData\\FleetDeck"
+if (-not (Test-Path $InstallDir)) {
+    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+}
+
+$AgentPath = "$InstallDir\\agent.py"
+$AgentUrl = "${httpProto}://${host}/agent.py?ts=" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+
+Write-Host "Downloading latest agent payload (v${CURRENT_AGENT_VERSION}) from $AgentUrl..." -ForegroundColor Yellow
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $wc = New-Object System.Net.WebClient
+    $wc.Headers.Add("Cache-Control", "no-cache")
+    $wc.Headers.Add("Pragma", "no-cache")
+    $wc.DownloadFile($AgentUrl, $AgentPath)
+    Write-Host "[OK] Agent staged at $AgentPath" -ForegroundColor Green
+} catch {
+    Invoke-WebRequest -Uri $AgentUrl -OutFile $AgentPath -UseBasicParsing -Headers @{"Cache-Control"="no-cache"}
+    Write-Host "[OK] Agent staged at $AgentPath" -ForegroundColor Green
+}
+
+Write-Host "Checking / installing dependencies (mss, opencv, psutil, websockets, soundcard)..." -ForegroundColor Yellow
+& $PythonExe -m pip install --quiet mss opencv-python psutil websockets numpy soundcard cffi
+
+Write-Host "Configuring autostart persistence (Scheduled Task & Registry)..." -ForegroundColor Cyan
+
+# Purge any legacy Session 0 NSSM service to ensure full GPU/Desktop access
+$NssmExe = "$InstallDir\\nssm.exe"
+try {
+    if (Test-Path $NssmExe) {
+        & $NssmExe stop FleetDeckAgent 2>$null | Out-Null
+        & $NssmExe remove FleetDeckAgent confirm 2>$null | Out-Null
+    }
+} catch {}
+
+# 1. Windows Scheduled Task (auto-starts on interactive logon)
+$ArgStr = '\"' + $AgentPath + '\" --hub \"' + $Hub + '\" --token \"' + $Token + '\"'
+try {
+    $TaskName = "FleetDeckAgent"
+    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
+    
+    $TaskAction = New-ScheduledTaskAction -Execute $PythonExe -Argument $ArgStr
+    $TrigLogon = New-ScheduledTaskTrigger -AtLogOn
+    $TaskSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -RestartCount 5 -RestartInterval (New-TimeSpan -Minutes 1)
+    
+    Register-ScheduledTask -TaskName $TaskName -Action $TaskAction -Trigger $TrigLogon -Settings $TaskSettings -RunLevel Highest -Force | Out-Null
+    Write-Host "[OK] Windows Scheduled Task '$TaskName' registered (interactive user session)." -ForegroundColor Green
+} catch {
+    Write-Host "[NOTE] Task Scheduler note: $_" -ForegroundColor Yellow
+}
+
+# 2. Registry Run Key (interactive desktop at logon)
+$RunCmd = '\"' + $PythonExe + '\" \"' + $AgentPath + '\" --hub \"' + $Hub + '\" --token \"' + $Token + '\"'
+try {
+    Set-ItemProperty -Path "HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "FleetDeckAgent" -Value $RunCmd -ErrorAction Stop
+    Write-Host "[OK] Registered HKLM Run entry for system boot." -ForegroundColor Green
+} catch {
+    try {
+        Set-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" -Name "FleetDeckAgent" -Value $RunCmd -ErrorAction SilentlyContinue
+        Write-Host "[OK] Registered HKCU Run entry for system boot." -ForegroundColor Green
+    } catch {}
+}
+
+# 3. Startup Folder Shortcut
+try {
+    $WshShell = New-Object -ComObject WScript.Shell
+    $StartupDir = "$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
+    if (-not (Test-Path $StartupDir)) {
+        $StartupDir = "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
+    }
+    if (Test-Path $StartupDir) {
+        $Shortcut = $WshShell.CreateShortcut("$StartupDir\\FleetDeckAgent.lnk")
+        $Shortcut.TargetPath = $PythonExe
+        $Shortcut.Arguments = $ArgStr
+        $Shortcut.WindowStyle = 7
+        $Shortcut.Save()
+        Write-Host "[OK] Staged Startup Folder shortcut." -ForegroundColor Green
+    }
+} catch {}
+
+# Terminate any previously running FleetDeck agent instances
+try {
+    Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%agent.py%'" -ErrorAction SilentlyContinue | ForEach-Object {
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+} catch {}
+
+Write-Host "Starting FleetDeck agent in background..." -ForegroundColor Green
+$ProcessArgs = @("$AgentPath", "--hub", "$Hub", "--token", "$Token")
+$Proc = Start-Process -FilePath $PythonExe -ArgumentList $ProcessArgs -RedirectStandardOutput "$InstallDir\\agent.log" -RedirectStandardError "$InstallDir\\agent_error.log" -PassThru -WindowStyle Hidden
+Start-Sleep -Seconds 2
+
+if ($Proc.HasExited) {
+    Write-Host "[ERROR] FleetDeck agent exited unexpectedly!" -ForegroundColor Red
+    if (Test-Path "$InstallDir\\agent_error.log") {
+        Write-Host "--- Error Log ---" -ForegroundColor Yellow
+        Get-Content "$InstallDir\\agent_error.log" | Write-Host -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "[SUCCESS] FleetDeck Agent is now running (PID: $($Proc.Id)) and connected to $Hub!" -ForegroundColor Green
+}
+`;
+    res.type('text/plain').send(script);
+});
+
+// Provide agent.py direct download for install script
+app.get('/agent.py', (req, res) => {
+    const agentFilePath = path.join(__dirname, '..', 'agent', 'agent.py');
+    res.sendFile(agentFilePath);
+});
+
+app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    res.json({ logs: auditLogs });
+});
+
+// ----------------------------------------------------
+// Enrolled Devices Fleet Registry & Persistence
+// ----------------------------------------------------
+const CURRENT_AGENT_VERSION = "2.3.5";
+const devicesFilePath = path.join(__dirname, 'devices.json');
+const devicesRegistry = new Map(); // id -> info
+const agentSockets = new Map();    // id -> ws
+const viewers = new Set();         // Set of viewer ws
+
+function loadDevicesFromDisk() {
+    try {
+        if (fs.existsSync(devicesFilePath)) {
+            const raw = fs.readFileSync(devicesFilePath, 'utf8');
+            const list = JSON.parse(raw);
+            for (const item of list) {
+                item.status = 'offline';
+                item.version = item.version || '1.0.0';
+                devicesRegistry.set(item.id, item);
+            }
+            console.log(`[FleetDeck Hub] Loaded ${devicesRegistry.size} persistent enrolled device(s) from disk.`);
+        }
+    } catch (e) {
+        console.error('Failed to load devices from disk:', e);
+    }
+}
+loadDevicesFromDisk();
+
+function saveDevicesToDisk() {
+    try {
+        const list = Array.from(devicesRegistry.values());
+        fs.writeFileSync(devicesFilePath, JSON.stringify(list, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save devices to disk:', e);
+    }
+}
+
+// Admin Devices Management
+app.get('/api/admin/devices', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    res.json({ 
+        devices: Array.from(devicesRegistry.values()),
+        currentAgentVersion: CURRENT_AGENT_VERSION
+    });
+});
+
+// Fleetwide OTA Push Update Endpoint
+app.post('/api/admin/ota/broadcast', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const host = sanitizeHost(req.headers.host);
+    const { httpProto, wsProto } = getForwardedProto(req);
+    const updateUrl = `${httpProto}://${host}/agent.py`;
+    let dispatched = 0;
+
+    for (const [clientId, sock] of agentSockets.entries()) {
+        if (sock && sock.readyState === WebSocket.OPEN) {
+            dispatched++;
+            // 1. Native self_update packet
+            sock.send(JSON.stringify({
+                type: 'self_update',
+                url: updateUrl,
+                version: CURRENT_AGENT_VERSION
+            }));
+
+            // 2. PowerShell subsystem fallback for older agents
+            const dev = devicesRegistry.get(clientId);
+            const fallbackTok = sanitizeToken((dev && dev.enrolledToken) || (agentTokens[0] && agentTokens[0].token) || '');
+            if ((!dev || !dev.version || dev.version !== CURRENT_AGENT_VERSION) && fallbackTok) {
+                const otaCmd = `$P = "$env:ProgramData/FleetDeck/agent.py"; Invoke-WebRequest -Uri "${updateUrl}" -OutFile $P -UseBasicParsing; $py = (Get-Command python.exe, py.exe | Select-Object -ExpandProperty Source -First 1); Start-Process $py -ArgumentList @($P, "--hub", "${wsProto}://${host}", "--token", "${fallbackTok}") -WindowStyle Hidden`;
+                sock.send(JSON.stringify({ type: 'exec', command: otaCmd }));
+            }
+        }
+    }
+
+    logAudit(`${req.user.name} (admin)`, 'OTA Fleetwide Update', `${dispatched} Active Node(s)`, `Dispatched agent v${CURRENT_AGENT_VERSION}`);
+    res.json({ success: true, dispatched, version: CURRENT_AGENT_VERSION });
+});
+
+app.delete('/api/admin/devices/:id', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const { id } = req.params;
+    if (!devicesRegistry.has(id)) {
+        return res.status(404).json({ error: 'Device not found' });
+    }
+    const dev = devicesRegistry.get(id);
+    const sock = agentSockets.get(id);
+    if (sock && sock.readyState === WebSocket.OPEN) {
+        try {
+            sock.send(JSON.stringify({ type: 'unregister' }));
+            sock.close();
+        } catch (e) {}
+    }
+    agentSockets.delete(id);
+    devicesRegistry.delete(id);
+    saveDevicesToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Delete Device', dev.hostname || id, `Deregistered device ${id}`);
+    broadcastDeviceList();
+    res.json({ success: true, deletedId: id });
+});
+
+// ----------------------------------------------------
+// WebSocket Hub & Streaming Engine
+// ----------------------------------------------------
+const VIEWER_MAX_BUFFER_BYTES = 512 * 1024;       // Drop video frames if viewer socket queues >512 KB
+const VIEWER_KILL_BUFFER_BYTES = 8 * 1024 * 1024; // Terminate stalled/dead viewer socket at 8 MB
+const GRID_THUMBNAIL_INTERVAL_MS = 200;           // Cap grid card previews to 5 FPS when not inspecting
+
+wss.on('connection', (ws, req) => {
+    let clientType = null;
+    let clientId = null;
+    let viewerUser = null;
+
+    ws.isAlive = true;
+    ws.viewerState = { activeId: null, audio: false, webrtc: false };
+    ws.lastThumbSent = new Map();
+
+    ws.on('pong', () => {
+        ws.isAlive = true;
+    });
+
+    ws.on('error', () => {
+        // Handled cleanly via close/terminate
+    });
+
+    ws.on('message', (message, isBinary) => {
+        if (isBinary) {
+            // Audio frame: [0xAA][1 byte idLen][idLen bytes deviceId][PCM bytes]
+            // Video frame: [1 byte idLen][idLen bytes deviceId][JPEG bytes]
+            if (clientType === 'agent' && message.length > 2 && viewers.size > 0) {
+                const firstByte = message[0];
+                const isAudio = firstByte === 0xAA;
+                const idLen = isAudio ? message[1] : firstByte;
+                const idOffset = isAudio ? 2 : 1;
+                if (idLen === 0 || idOffset + idLen >= message.length) return;
+                const deviceId = message.toString('utf8', idOffset, idOffset + idLen);
+                const now = Date.now();
+
+                for (const viewer of viewers) {
+                    if (viewer.readyState !== WebSocket.OPEN) continue;
+
+                    // Backpressure protection: drop frames or reap stalled sockets
+                    if (viewer.bufferedAmount > VIEWER_KILL_BUFFER_BYTES) {
+                        console.warn('[VIEWER TERMINATED] Send buffer exceeded 8 MB limit');
+                        viewers.delete(viewer);
+                        try { viewer.terminate(); } catch (e) {}
+                        continue;
+                    }
+                    if (viewer.bufferedAmount > VIEWER_MAX_BUFFER_BYTES) {
+                        continue;
+                    }
+
+                    const vs = viewer.viewerState;
+                    if (isAudio) {
+                        // Only forward audio to viewers actively listening to this device
+                        if (!vs || !vs.audio || vs.activeId !== deviceId) continue;
+                    } else if (vs) {
+                        if (vs.activeId === deviceId) {
+                            // Skip redundant JPEG frames while WebRTC H.264 stream is active
+                            if (vs.webrtc) continue;
+                        } else {
+                            // Throttle background grid thumbnail previews to 5 FPS
+                            const last = viewer.lastThumbSent.get(deviceId) || 0;
+                            if (now - last < GRID_THUMBNAIL_INTERVAL_MS) continue;
+                            viewer.lastThumbSent.set(deviceId, now);
+                        }
+                    }
+
+                    viewer.send(message, { binary: true });
+                }
+            }
+            return;
+        }
+
+        try {
+            const data = JSON.parse(message.toString());
+
+            // 1. Agent Registration (Enrollment Token Required)
+            if (data.type === 'register_agent') {
+                const providedToken = sanitizeToken(data.token);
+                const matchedToken = agentTokens.find(t => {
+                    if (!providedToken || !t.token) return false;
+                    const a = Buffer.from(providedToken);
+                    const b = Buffer.from(t.token);
+                    return a.length === b.length && crypto.timingSafeEqual(a, b);
+                });
+
+                if (!matchedToken) {
+                    console.warn(`[AGENT REJECTED] Invalid or missing enrollment token from ${data.hostname || 'unknown'}`);
+                    ws.send(JSON.stringify({ type: 'auth_error', error: 'Invalid enrollment token' }));
+                    ws.close(1008, 'Invalid enrollment token');
+                    return;
+                }
+
+                clientType = 'agent';
+                clientId = String(data.id || '').slice(0, 128);
+                if (!clientId) {
+                    ws.close(1008, 'Missing device ID');
+                    return;
+                }
+                const remoteIp = (ws._socket && ws._socket.remoteAddress ? ws._socket.remoteAddress.replace(/^.*:/, '') : '127.0.0.1');
+
+                // Collapse any older duplicate entries for the same hostname
+                for (const [oldId, oldDev] of devicesRegistry.entries()) {
+                    if (oldId !== clientId && oldDev.hostname && oldDev.hostname.toLowerCase() === (data.hostname || '').toLowerCase()) {
+                        devicesRegistry.delete(oldId);
+                        agentSockets.delete(oldId);
+                    }
+                }
+
+                let dev = devicesRegistry.get(clientId);
+                const isNewEnrollment = !dev;
+                if (!dev) {
+                    dev = {
+                        id: clientId,
+                        hostname: data.hostname || 'Unknown-PC',
+                        ip: data.ip || remoteIp,
+                        os: data.os || 'Windows 11 Pro',
+                        cpu: data.cpu || 0,
+                        ram: data.ram || 0,
+                        totalRam: data.totalRam || '16 GB',
+                        fps: data.fps || 60,
+                        status: 'online',
+                        version: data.version || '1.0.0',
+                        lastSeen: Date.now()
+                    };
+                    devicesRegistry.set(clientId, dev);
+                } else {
+                    dev.hostname = data.hostname || dev.hostname;
+                    dev.ip = data.ip || remoteIp;
+                    dev.os = data.os || dev.os;
+                    dev.totalRam = data.totalRam || dev.totalRam;
+                    dev.fps = data.fps || dev.fps;
+                    dev.status = 'online';
+                    dev.version = data.version || dev.version || '1.0.0';
+                    dev.lastSeen = Date.now();
+                    dev.cpu = data.cpu || dev.cpu;
+                    dev.ram = data.ram || dev.ram;
+                }
+
+                if (isNewEnrollment) {
+                    matchedToken.uses = (matchedToken.uses || 0) + 1;
+                    saveTokensToDisk();
+                }
+
+                agentSockets.set(clientId, ws);
+                saveDevicesToDisk();
+
+                console.log(`[AGENT CONNECTED] ${dev.hostname} (${clientId}) - Version: ${dev.version}`);
+
+                // Auto-Push OTA Update if agent is outdated
+                if (dev.version !== CURRENT_AGENT_VERSION) {
+                    const host = sanitizeHost(req.headers.host);
+                    const { httpProto, wsProto } = getForwardedProto(req);
+                    const updateUrl = `${httpProto}://${host}/agent.py`;
+                    console.log(`[OTA AUTO-UPGRADE] Pushing v${CURRENT_AGENT_VERSION} to ${dev.hostname} (currently on v${dev.version})...`);
+                    
+                    ws.send(JSON.stringify({
+                        type: 'self_update',
+                        url: updateUrl,
+                        version: CURRENT_AGENT_VERSION
+                    }));
+
+                    // Fallback for older agents that lack self_update handler
+                    if (!data.version || data.version.startsWith('1.') || data.version === '2.0.0') {
+                        const otaCmd = `$P = "$env:ProgramData/FleetDeck/agent.py"; Invoke-WebRequest -Uri "${updateUrl}" -OutFile $P -UseBasicParsing; $py = (Get-Command python.exe, py.exe | Select-Object -ExpandProperty Source -First 1); Start-Process $py -ArgumentList @($P, "--hub", "${wsProto}://${host}", "--token", "${matchedToken.token}") -WindowStyle Hidden`;
+                        setTimeout(() => {
+                            if (ws.readyState === WebSocket.OPEN) {
+                                ws.send(JSON.stringify({ type: 'exec', command: otaCmd }));
+                            }
+                        }, 1000);
+                    }
+                }
+
+                broadcastDeviceList();
+                return;
+            }
+
+            // 2. Viewer Registration (Authenticated Session Required)
+            if (data.type === 'register_viewer') {
+                const sess = (data.token && sessions.has(data.token)) ? sessions.get(data.token) : null;
+                if (!sess || (sess.expiresAt && Date.now() > sess.expiresAt)) {
+                    if (data.token && sess) sessions.delete(data.token);
+                    ws.send(JSON.stringify({ type: 'auth_error', error: 'Authentication required' }));
+                    ws.close(1008, 'Authentication required');
+                    return;
+                }
+
+                clientType = 'viewer';
+                viewerUser = sess.user;
+                viewers.add(ws);
+                console.log(`[VIEWER CONNECTED] ${viewerUser.name} (${viewerUser.role}). Active viewers: ${viewers.size}`);
+                sendDeviceListTo(ws);
+                return;
+            }
+
+            // 2b. Viewer Stream & Audio Subscription State
+            if (data.type === 'viewer_state' && clientType === 'viewer' && viewerUser) {
+                ws.viewerState = {
+                    activeId: data.activeId || null,
+                    audio: Boolean(data.audio),
+                    webrtc: Boolean(data.webrtc)
+                };
+                return;
+            }
+
+            // 3. Agent Telemetry
+            if (data.type === 'telemetry' && clientType === 'agent') {
+                const dev = devicesRegistry.get(clientId);
+                if (dev) {
+                    dev.cpu = data.cpu;
+                    dev.ram = data.ram;
+                    dev.status = 'online';
+                    dev.lastSeen = Date.now();
+
+                    const payload = JSON.stringify({
+                        type: 'telemetry',
+                        id: clientId,
+                        cpu: data.cpu,
+                        ram: data.ram
+                    });
+                    for (const v of viewers) {
+                        if (v.readyState === WebSocket.OPEN) v.send(payload);
+                    }
+                }
+                return;
+            }
+
+            // 4. Command Output from Agent
+            if (data.type === 'cmd_res' && clientType === 'agent') {
+                const payload = JSON.stringify({
+                    type: 'cmd_res',
+                    id: clientId,
+                    output: data.output,
+                    error: data.error
+                });
+                for (const v of viewers) {
+                    if (v.readyState === WebSocket.OPEN) v.send(payload);
+                }
+                return;
+            }
+
+            // 5. Machine Control: PowerShell Execution (Both Admin & Tech allowed)
+            if (data.type === 'send_cmd' && clientType === 'viewer' && viewerUser) {
+                const sock = agentSockets.get(data.targetId);
+                const dev = devicesRegistry.get(data.targetId);
+                const actorName = `${viewerUser.name} (${viewerUser.role})`;
+                logAudit(actorName, 'PowerShell Exec', dev ? dev.hostname : data.targetId, data.command);
+
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    sock.send(JSON.stringify({
+                        type: 'exec',
+                        command: data.command
+                    }));
+                }
+                return;
+            }
+
+            // 6. Machine Control: Actions (Lock, Reboot, Shutdown - Both Admin & Tech allowed)
+            if (data.type === 'action' && clientType === 'viewer' && viewerUser) {
+                const sock = agentSockets.get(data.targetId);
+                const dev = devicesRegistry.get(data.targetId);
+                const actorName = `${viewerUser.name} (${viewerUser.role})`;
+                logAudit(actorName, `Action: ${data.action}`, dev ? dev.hostname : data.targetId, data.param || 'Executed');
+
+                if (data.action === 'reboot' && dev) {
+                    dev.status = 'rebooting';
+                    broadcastDeviceList();
+                }
+
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    sock.send(JSON.stringify({
+                        type: 'action',
+                        action: data.action,
+                        param: data.param
+                    }));
+                }
+                return;
+            }
+
+            // 7. Remote Input: Mouse Control (Move, Click, Down, Up, Wheel)
+            if (data.type === 'input_mouse' && clientType === 'viewer' && viewerUser) {
+                const sock = agentSockets.get(data.targetId);
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    sock.send(JSON.stringify({
+                        type: 'input_mouse',
+                        action: data.action,
+                        x: data.x,
+                        y: data.y,
+                        button: data.button,
+                        deltaY: data.deltaY
+                    }));
+                }
+                return;
+            }
+
+            // 8. Remote Input: Keyboard Control (Keydown, Keyup)
+            if (data.type === 'input_key' && clientType === 'viewer' && viewerUser) {
+                const sock = agentSockets.get(data.targetId);
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    sock.send(JSON.stringify({
+                        type: 'input_key',
+                        action: data.action,
+                        key: data.key,
+                        code: data.code,
+                        ctrl: data.ctrl,
+                        alt: data.alt,
+                        shift: data.shift
+                    }));
+                }
+                return;
+            }
+
+            // 9. Remote Input: Reset Modifiers
+            if (data.type === 'input_reset' && clientType === 'viewer' && viewerUser) {
+                const sock = agentSockets.get(data.targetId);
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    sock.send(JSON.stringify({ type: 'input_reset' }));
+                }
+                return;
+            }
+
+            // 9b. Multi-Monitor Display Switching
+            if (data.type === 'select_monitor' && clientType === 'viewer' && viewerUser) {
+                const sock = agentSockets.get(data.targetId);
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    sock.send(JSON.stringify({
+                        type: 'select_monitor',
+                        index: data.index
+                    }));
+                }
+                return;
+            }
+
+            // 10. WebRTC & H.264 Video Signaling
+            if (data.type === 'webrtc_offer' && clientType === 'viewer' && viewerUser) {
+                const sock = agentSockets.get(data.targetId);
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    sock.send(JSON.stringify({
+                        type: 'webrtc_offer',
+                        sdp: data.sdp,
+                        viewerId: data.viewerId || 'default'
+                    }));
+                }
+                return;
+            }
+
+            if (data.type === 'webrtc_answer' && clientType === 'agent') {
+                const payload = JSON.stringify({
+                    type: 'webrtc_answer',
+                    id: clientId,
+                    sdp: data.sdp
+                });
+                for (const v of viewers) {
+                    if (v.readyState === WebSocket.OPEN) v.send(payload);
+                }
+                return;
+            }
+
+            if (data.type === 'webrtc_ice') {
+                if (clientType === 'viewer' && viewerUser) {
+                    const sock = agentSockets.get(data.targetId);
+                    if (sock && sock.readyState === WebSocket.OPEN) {
+                        sock.send(JSON.stringify({
+                            type: 'webrtc_ice',
+                            candidate: data.candidate
+                        }));
+                    }
+                } else if (clientType === 'agent') {
+                    const payload = JSON.stringify({
+                        type: 'webrtc_ice',
+                        id: clientId,
+                        candidate: data.candidate
+                    });
+                    for (const v of viewers) {
+                        if (v.readyState === WebSocket.OPEN) v.send(payload);
+                    }
+                }
+                return;
+            }
+
+        } catch (err) {
+            console.error('WS Error:', err);
+        }
+    });
+
+    ws.on('close', () => {
+        if (clientType === 'agent') {
+            console.log(`[AGENT DISCONNECTED] ${clientId}`);
+            if (agentSockets.get(clientId) === ws) {
+                agentSockets.delete(clientId);
+                const dev = devicesRegistry.get(clientId);
+                if (dev) {
+                    // Machine disconnected (e.g. during restart or network change) - DO NOT DELETE
+                    dev.status = 'offline';
+                    dev.lastSeen = Date.now();
+                    saveDevicesToDisk();
+                }
+                broadcastDeviceList();
+            }
+        } else if (clientType === 'viewer') {
+            viewers.delete(ws);
+            ws.lastThumbSent.clear();
+        }
+    });
+});
+
+// ----------------------------------------------------
+// WebSocket Ping/Pong Dead-Socket Reaper & Session GC
+// ----------------------------------------------------
+setInterval(() => {
+    for (const client of wss.clients) {
+        if (client.isAlive === false) {
+            try { client.terminate(); } catch (e) {}
+            continue;
+        }
+        client.isAlive = false;
+        try { client.ping(); } catch (e) {}
+    }
+
+    const now = Date.now();
+    for (const [token, sess] of sessions.entries()) {
+        if (sess.expiresAt && now > sess.expiresAt) {
+            sessions.delete(token);
+        }
+    }
+    for (const [ip, entry] of loginAttempts.entries()) {
+        if (now >= entry.resetAt) {
+            loginAttempts.delete(ip);
+        }
+    }
+}, 15000);
+
+function broadcastDeviceList() {
+    const list = Array.from(devicesRegistry.values());
+    const payload = JSON.stringify({ type: 'device_list', devices: list, currentVersion: CURRENT_AGENT_VERSION });
+    for (const v of viewers) {
+        if (v.readyState === WebSocket.OPEN) v.send(payload);
+    }
+}
+
+function sendDeviceListTo(ws) {
+    const list = Array.from(devicesRegistry.values());
+    ws.send(JSON.stringify({ type: 'device_list', devices: list, currentVersion: CURRENT_AGENT_VERSION }));
+}
+
+// ----------------------------------------------------
+// Real-Time Fleet State Heartbeat & Live Broadcaster
+// ----------------------------------------------------
+setInterval(() => {
+    const now = Date.now();
+    let stateChanged = false;
+    for (const [id, dev] of devicesRegistry.entries()) {
+        const sock = agentSockets.get(id);
+        const isConnected = sock && sock.readyState === WebSocket.OPEN;
+        // If inactive for >8s without WebSocket connection, mark offline
+        if (dev.status === 'online' && (!isConnected || (now - dev.lastSeen > 8000))) {
+            dev.status = 'offline';
+            stateChanged = true;
+        }
+    }
+    if (stateChanged) {
+        saveDevicesToDisk();
+        broadcastDeviceList();
+    }
+}, 2000);
+
+server.listen(PORT, '0.0.0.0', () => {
+    console.log(`[FleetDeck Hub] Listening on port ${PORT}`);
+});

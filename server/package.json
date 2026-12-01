@@ -1,0 +1,21 @@
+{
+  "name": "fleetdeck-server",
+  "version": "2.3.5",
+  "description": "Self-hosted FleetDeck RMM hub, dashboard, and WebSocket stream broker",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "rmm",
+    "remote-desktop",
+    "fleet-management",
+    "websocket",
+    "webrtc"
+  ],
+  "license": "SEE LICENSE IN ../LICENSE",
+  "dependencies": {
+    "express": "^5.3.0",
+    "ws": "^8.23.1"
+  }
+}

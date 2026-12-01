@@ -1,0 +1,21 @@
+# Dependencies & caches
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+
+# Runtime state & secrets (never commit live credentials, tokens, or hosts)
+.env
+.env.*
+!.env.example
+server/users.json
+server/devices.json
+server/tokens.json
+server/*.log
+*.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
