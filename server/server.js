@@ -451,8 +451,46 @@ app.post('/api/admin/users', authMiddleware, adminOnlyMiddleware, (req, res) => 
     users.push(newUser);
     saveUsersToDisk();
     logAudit(`${req.user.name} (admin)`, 'Create User', newUser.email, `Created ${newUser.role} account`);
+
+    const onboardingSmtp = getSmtpProfileForTask('onboarding');
+    let emailStatus = 'smtp_unconfigured';
+    if (onboardingSmtp && onboardingSmtp.host && newUser.email.includes('@')) {
+        const proto = (req.headers['x-forwarded-proto'] === 'https' || req.secure) ? 'https' : 'http';
+        const loginUrl = `${proto}://${req.headers.host || '127.0.0.1:3030'}`;
+        emailStatus = 'sending';
+        sendSmtpMail({
+            host: onboardingSmtp.host,
+            port: onboardingSmtp.port,
+            secure: onboardingSmtp.secure,
+            user: onboardingSmtp.user,
+            pass: onboardingSmtp.pass,
+            from: onboardingSmtp.from || onboardingSmtp.user,
+            toList: [newUser.email],
+            subject: 'Your FleetDeck Account Credentials',
+            textBody: `Welcome to FleetDeck, ${newUser.name}.\n\nLogin URL: ${loginUrl}\nUsername: ${newUser.username}\nEmail: ${newUser.email}\nPassword: ${rawPass}\nRole: ${newUser.role}`,
+            htmlBody: buildFleetDeckEmailHtml({
+                badge: 'NEW ACCOUNT',
+                badgeBg: '#EFF6FF',
+                badgeFg: '#1D4ED8',
+                title: `Welcome to FleetDeck, ${newUser.name}`,
+                subtitle: 'Your technician account has been created.',
+                rows: [
+                    ['Login URL', loginUrl],
+                    ['Username', newUser.username],
+                    ['Email', newUser.email],
+                    ['Password', rawPass],
+                    ['Role', newUser.role.toUpperCase()]
+                ],
+                footer: 'Keep these credentials safe and sign in at your earliest convenience.'
+            })
+        }).catch(err => {
+            console.warn('[FleetDeck SMTP] User onboarding email failed:', err.message);
+        });
+    }
+
     res.status(201).json({
-        user: toSafeUser(newUser)
+        user: toSafeUser(newUser),
+        emailStatus
     });
 });
 
@@ -893,10 +931,28 @@ let alertsConfig = {
         user: process.env.FLEETDECK_SMTP_USER || '',
         pass: process.env.FLEETDECK_SMTP_PASS || '',
         from: process.env.FLEETDECK_SMTP_FROM || ''
+    },
+    smtpProfiles: [],
+    smtpRoutes: {
+        onboarding: '',
+        alerts: '',
+        tickets: ''
     }
 };
 let alertsLog = [];
 const deviceAlertState = new Map(); // deviceId -> { cpuStreak, ramStreak, lastTriggered: { cpu, ram, disk } }
+
+function getSmtpProfileForTask(taskKey) {
+    const profiles = Array.isArray(alertsConfig.smtpProfiles) ? alertsConfig.smtpProfiles : [];
+    const routeId = alertsConfig.smtpRoutes && alertsConfig.smtpRoutes[taskKey];
+    if (routeId) {
+        const hit = profiles.find(p => p.id === routeId);
+        if (hit && hit.host) return hit;
+    }
+    if (profiles.length > 0 && profiles[0].host) return profiles[0];
+    if (alertsConfig.smtp && alertsConfig.smtp.host) return alertsConfig.smtp;
+    return null;
+}
 
 function saveAlertsConfigToDisk() {
     try {
@@ -922,9 +978,30 @@ function loadAlertsFromDisk() {
                 alertsConfig = {
                     ...alertsConfig,
                     ...parsed,
-                    smtp: { ...alertsConfig.smtp, ...(parsed.smtp || {}) }
+                    smtp: { ...alertsConfig.smtp, ...(parsed.smtp || {}) },
+                    smtpProfiles: Array.isArray(parsed.smtpProfiles) ? parsed.smtpProfiles : [],
+                    smtpRoutes: { ...alertsConfig.smtpRoutes, ...(parsed.smtpRoutes || {}) }
                 };
             }
+        }
+        if (alertsConfig.smtpProfiles.length === 0 && alertsConfig.smtp && alertsConfig.smtp.host) {
+            const defId = 'SMTP-DEFAULT';
+            alertsConfig.smtpProfiles.push({
+                id: defId,
+                name: 'Default SMTP',
+                host: alertsConfig.smtp.host,
+                port: alertsConfig.smtp.port || 587,
+                secure: Boolean(alertsConfig.smtp.secure),
+                user: alertsConfig.smtp.user || '',
+                pass: alertsConfig.smtp.pass || '',
+                from: alertsConfig.smtp.from || ''
+            });
+            alertsConfig.smtpRoutes = {
+                onboarding: alertsConfig.smtpRoutes.onboarding || defId,
+                alerts: alertsConfig.smtpRoutes.alerts || defId,
+                tickets: alertsConfig.smtpRoutes.tickets || defId
+            };
+            saveAlertsConfigToDisk();
         }
         if (fs.existsSync(alertsLogFilePath)) {
             const list = JSON.parse(fs.readFileSync(alertsLogFilePath, 'utf8'));
@@ -1128,6 +1205,7 @@ function buildFleetDeckEmailHtml({ badge, badgeBg, badgeFg, title, subtitle, row
 
 function recordAndDispatchHealthAlert({ metric, value, threshold, dev, message }) {
     const recipients = getOnDutyEmailRecipients();
+    const smtpProf = getSmtpProfileForTask('alerts');
     const alert = {
         id: 'ALT-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
         metric,
@@ -1138,7 +1216,7 @@ function recordAndDispatchHealthAlert({ metric, value, threshold, dev, message }
         alias: dev.alias || '',
         message,
         emailedTo: [],
-        emailStatus: recipients.length === 0 ? 'no_tech_on_duty' : (alertsConfig.smtp.host ? 'sending' : 'smtp_unconfigured'),
+        emailStatus: recipients.length === 0 ? 'no_tech_on_duty' : (smtpProf && smtpProf.host ? 'sending' : 'smtp_unconfigured'),
         createdAt: new Date().toISOString()
     };
     alertsLog.unshift(alert);
@@ -1148,14 +1226,14 @@ function recordAndDispatchHealthAlert({ metric, value, threshold, dev, message }
     logAudit('System Monitor', `Alert: ${metric.toUpperCase()}`, dev.alias || dev.hostname, message);
     broadcastOnDutyEvent('health_alert', { alert });
 
-    if (alertsConfig.smtp.host && recipients.length > 0) {
+    if (smtpProf && smtpProf.host && recipients.length > 0) {
         sendSmtpMail({
-            host: alertsConfig.smtp.host,
-            port: alertsConfig.smtp.port,
-            secure: alertsConfig.smtp.secure,
-            user: alertsConfig.smtp.user,
-            pass: alertsConfig.smtp.pass,
-            from: alertsConfig.smtp.from || alertsConfig.smtp.user,
+            host: smtpProf.host,
+            port: smtpProf.port,
+            secure: smtpProf.secure,
+            user: smtpProf.user,
+            pass: smtpProf.pass,
+            from: smtpProf.from || smtpProf.user,
             toList: recipients,
             subject: `[FleetDeck Alert] ${metric.toUpperCase()} on ${dev.alias || dev.hostname}`,
             textBody: `${message}\n\nDevice: ${dev.alias ? `${dev.alias} (${dev.hostname})` : dev.hostname}\nIP: ${dev.ip}\nOS: ${dev.os}\nTime: ${alert.createdAt}`,
@@ -1250,17 +1328,18 @@ function evaluateDeviceTelemetryAlerts(dev, telemetry) {
 }
 
 function notifyOnDutyForTicket(ticket) {
-    if (!alertsConfig.enabled || !alertsConfig.notifyTicketsByEmail || !alertsConfig.smtp.host) return;
+    const smtpProf = getSmtpProfileForTask('tickets');
+    if (!alertsConfig.enabled || !alertsConfig.notifyTicketsByEmail || !smtpProf || !smtpProf.host) return;
     const recipients = getOnDutyEmailRecipients();
     if (recipients.length === 0) return;
     const firstMsg = (ticket.messages && ticket.messages[0]) ? ticket.messages[0].text : ticket.subject;
     sendSmtpMail({
-        host: alertsConfig.smtp.host,
-        port: alertsConfig.smtp.port,
-        secure: alertsConfig.smtp.secure,
-        user: alertsConfig.smtp.user,
-        pass: alertsConfig.smtp.pass,
-        from: alertsConfig.smtp.from || alertsConfig.smtp.user,
+        host: smtpProf.host,
+        port: smtpProf.port,
+        secure: smtpProf.secure,
+        user: smtpProf.user,
+        pass: smtpProf.pass,
+        from: smtpProf.from || smtpProf.user,
         toList: recipients,
         subject: `[FleetDeck Ticket ${ticket.id}] ${ticket.subject} (${ticket.priority.toUpperCase()})`,
         textBody: `New Help Desk ticket submitted by ${ticket.requester} (${ticket.windowsUser})\n\nPC: ${ticket.alias ? `${ticket.alias} (${ticket.hostname})` : ticket.hostname}\nIP: ${ticket.ip}\nOS: ${ticket.os}\nCPU/RAM: ${ticket.metrics.cpu}% / ${ticket.metrics.ram}%\nPriority: ${ticket.priority}\n\nMessage:\n${firstMsg}`,
@@ -2034,6 +2113,16 @@ app.get('/api/alerts', authMiddleware, (req, res) => {
 });
 
 app.get('/api/admin/alerts/config', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const safeProfiles = (alertsConfig.smtpProfiles || []).map(p => ({
+        id: p.id,
+        name: p.name,
+        host: p.host,
+        port: p.port,
+        secure: Boolean(p.secure),
+        user: p.user,
+        hasPass: Boolean(p.pass),
+        from: p.from || ''
+    }));
     res.json({
         config: {
             enabled: alertsConfig.enabled,
@@ -2043,14 +2132,8 @@ app.get('/api/admin/alerts/config', authMiddleware, adminOnlyMiddleware, (req, r
             sustainedSamples: alertsConfig.sustainedSamples,
             cooldownMinutes: alertsConfig.cooldownMinutes,
             notifyTicketsByEmail: alertsConfig.notifyTicketsByEmail,
-            smtp: {
-                host: alertsConfig.smtp.host,
-                port: alertsConfig.smtp.port,
-                secure: Boolean(alertsConfig.smtp.secure),
-                user: alertsConfig.smtp.user,
-                hasPass: Boolean(alertsConfig.smtp.pass),
-                from: alertsConfig.smtp.from
-            }
+            smtpProfiles: safeProfiles,
+            smtpRoutes: alertsConfig.smtpRoutes || { onboarding: '', alerts: '', tickets: '' }
         },
         onDutyRecipients: getOnDutyEmailRecipients(),
         alerts: alertsLog
@@ -2066,23 +2149,80 @@ app.put('/api/admin/alerts/config', authMiddleware, adminOnlyMiddleware, (req, r
     if (b.sustainedSamples !== undefined) alertsConfig.sustainedSamples = Math.max(1, Math.min(20, Number(b.sustainedSamples) || 3));
     if (b.cooldownMinutes !== undefined) alertsConfig.cooldownMinutes = Math.max(1, Math.min(1440, Number(b.cooldownMinutes) || 15));
     if (b.notifyTicketsByEmail !== undefined) alertsConfig.notifyTicketsByEmail = Boolean(b.notifyTicketsByEmail);
-
-    if (b.smtp && typeof b.smtp === 'object') {
-        if (b.smtp.host !== undefined) alertsConfig.smtp.host = sanitizeHeaderVal(b.smtp.host).slice(0, 120);
-        if (b.smtp.port !== undefined) alertsConfig.smtp.port = Math.max(1, Math.min(65535, Number(b.smtp.port) || 587));
-        if (b.smtp.secure !== undefined) alertsConfig.smtp.secure = Boolean(b.smtp.secure);
-        if (b.smtp.user !== undefined) alertsConfig.smtp.user = sanitizeHeaderVal(b.smtp.user).slice(0, 160);
-        if (b.smtp.from !== undefined) alertsConfig.smtp.from = sanitizeHeaderVal(b.smtp.from).slice(0, 160);
-        if (b.smtp.clearPass) {
-            alertsConfig.smtp.pass = '';
-        } else if (typeof b.smtp.pass === 'string' && b.smtp.pass && b.smtp.pass !== '********') {
-            alertsConfig.smtp.pass = b.smtp.pass;
-        }
+    if (b.smtpRoutes && typeof b.smtpRoutes === 'object') {
+        alertsConfig.smtpRoutes = {
+            onboarding: String(b.smtpRoutes.onboarding || ''),
+            alerts: String(b.smtpRoutes.alerts || ''),
+            tickets: String(b.smtpRoutes.tickets || '')
+        };
     }
 
     saveAlertsConfigToDisk();
-    logAudit(`${req.user.name} (admin)`, 'Update Alert Settings', alertsConfig.smtp.host || 'Local Monitor', `Disk>=${alertsConfig.diskThreshold}% CPU>=${alertsConfig.cpuThreshold}% RAM>=${alertsConfig.ramThreshold}%`);
+    logAudit(`${req.user.name} (admin)`, 'Update Alert Settings', 'Thresholds & Routing', `Disk>=${alertsConfig.diskThreshold}% CPU>=${alertsConfig.cpuThreshold}% RAM>=${alertsConfig.ramThreshold}%`);
     res.json({ success: true });
+});
+
+app.post('/api/admin/smtp', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const b = req.body || {};
+    const name = sanitizeHeaderVal(b.name || 'SMTP Profile').slice(0, 60) || 'SMTP Profile';
+    const host = sanitizeHeaderVal(b.host).slice(0, 120);
+    if (!host) return res.status(400).json({ error: 'SMTP host is required' });
+    const prof = {
+        id: 'SMTP-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
+        name,
+        host,
+        port: Math.max(1, Math.min(65535, Number(b.port) || 587)),
+        secure: Boolean(b.secure),
+        user: sanitizeHeaderVal(b.user).slice(0, 160),
+        pass: typeof b.pass === 'string' && b.pass !== '********' ? b.pass : '',
+        from: sanitizeHeaderVal(b.from).slice(0, 160)
+    };
+    alertsConfig.smtpProfiles.push(prof);
+    if (alertsConfig.smtpProfiles.length === 1) {
+        alertsConfig.smtpRoutes = { onboarding: prof.id, alerts: prof.id, tickets: prof.id };
+    }
+    saveAlertsConfigToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Add SMTP Profile', prof.name, `${prof.host}:${prof.port}`);
+    res.status(201).json({ success: true, profile: { ...prof, pass: undefined, hasPass: Boolean(prof.pass) } });
+});
+
+app.put('/api/admin/smtp/:id', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const prof = (alertsConfig.smtpProfiles || []).find(p => p.id === req.params.id);
+    if (!prof) return res.status(404).json({ error: 'SMTP profile not found' });
+    const b = req.body || {};
+    if (b.name !== undefined) prof.name = sanitizeHeaderVal(b.name).slice(0, 60) || prof.name;
+    if (b.host !== undefined) prof.host = sanitizeHeaderVal(b.host).slice(0, 120);
+    if (b.port !== undefined) prof.port = Math.max(1, Math.min(65535, Number(b.port) || 587));
+    if (b.secure !== undefined) prof.secure = Boolean(b.secure);
+    if (b.user !== undefined) prof.user = sanitizeHeaderVal(b.user).slice(0, 160);
+    if (b.from !== undefined) prof.from = sanitizeHeaderVal(b.from).slice(0, 160);
+    if (b.clearPass) prof.pass = '';
+    else if (typeof b.pass === 'string' && b.pass && b.pass !== '********') prof.pass = b.pass;
+    saveAlertsConfigToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Update SMTP Profile', prof.name, `${prof.host}:${prof.port}`);
+    res.json({ success: true });
+});
+
+app.delete('/api/admin/smtp/:id', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const idx = (alertsConfig.smtpProfiles || []).findIndex(p => p.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'SMTP profile not found' });
+    const [removed] = alertsConfig.smtpProfiles.splice(idx, 1);
+    const fallbackId = alertsConfig.smtpProfiles[0] ? alertsConfig.smtpProfiles[0].id : '';
+    for (const k of ['onboarding', 'alerts', 'tickets']) {
+        if (alertsConfig.smtpRoutes[k] === removed.id) alertsConfig.smtpRoutes[k] = fallbackId;
+    }
+    saveAlertsConfigToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Delete SMTP Profile', removed.name, removed.id);
+    res.json({ success: true });
+});
+
+app.delete('/api/admin/alerts/:id', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const idx = alertsLog.findIndex(a => a.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Alert not found' });
+    const [removed] = alertsLog.splice(idx, 1);
+    saveAlertsLogToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Delete Health Alert', removed.id, removed.hostname);
+    res.json({ success: true, deletedId: removed.id });
 });
 
 app.post('/api/admin/alerts/test-email', authMiddleware, adminOnlyMiddleware, async (req, res) => {
@@ -2090,35 +2230,39 @@ app.post('/api/admin/alerts/test-email', authMiddleware, adminOnlyMiddleware, as
     if (recipients.length === 0) {
         return res.status(400).json({ error: 'No technicians or admins are currently On Duty with a valid email.' });
     }
-    if (!alertsConfig.smtp.host) {
-        return res.status(400).json({ error: 'Configure SMTP host first before sending a test alert email.' });
+    const reqProfileId = req.body && req.body.profileId;
+    const smtpProf = reqProfileId
+        ? (alertsConfig.smtpProfiles || []).find(p => p.id === reqProfileId)
+        : getSmtpProfileForTask('alerts');
+    if (!smtpProf || !smtpProf.host) {
+        return res.status(400).json({ error: 'Configure an SMTP profile first before sending a test alert email.' });
     }
     try {
         await sendSmtpMail({
-            host: alertsConfig.smtp.host,
-            port: alertsConfig.smtp.port,
-            secure: alertsConfig.smtp.secure,
-            user: alertsConfig.smtp.user,
-            pass: alertsConfig.smtp.pass,
-            from: alertsConfig.smtp.from || alertsConfig.smtp.user,
+            host: smtpProf.host,
+            port: smtpProf.port,
+            secure: smtpProf.secure,
+            user: smtpProf.user,
+            pass: smtpProf.pass,
+            from: smtpProf.from || smtpProf.user,
             toList: recipients,
-            subject: '[FleetDeck] Test On-Duty Alert Email',
-            textBody: `FleetDeck SMTP test succeeded.\nTriggered by: ${req.user.name}\nActive On-Duty recipients: ${recipients.join(', ')}`,
+            subject: `[FleetDeck] Test Email (${smtpProf.name})`,
+            textBody: `FleetDeck SMTP test succeeded.\nProfile: ${smtpProf.name}\nTriggered by: ${req.user.name}\nActive On-Duty recipients: ${recipients.join(', ')}`,
             htmlBody: buildFleetDeckEmailHtml({
                 badge: 'SMTP VERIFIED',
                 badgeBg: '#ECFDF5',
                 badgeFg: '#047857',
                 title: 'SMTP Test Email Delivered',
-                subtitle: 'Your FleetDeck outbound mail configuration is working.',
+                subtitle: `Profile: ${smtpProf.name}`,
                 rows: [
                     ['Triggered By', req.user.name],
                     ['On-Duty Recipients', recipients.join(', ')],
-                    ['SMTP Host', `${alertsConfig.smtp.host}:${alertsConfig.smtp.port}`]
+                    ['SMTP Host', `${smtpProf.host}:${smtpProf.port}`]
                 ],
                 footer: 'FleetDeck Alerting • Only On-Duty technicians receive these emails.'
             })
         });
-        logAudit(`${req.user.name} (admin)`, 'SMTP Test Email', recipients.join(', '), 'Delivered cleanly');
+        logAudit(`${req.user.name} (admin)`, 'SMTP Test Email', recipients.join(', '), smtpProf.name);
         res.json({ success: true, recipients });
     } catch (err) {
         res.status(502).json({ error: err.message });

@@ -3664,6 +3664,38 @@
                                             <span>Email On-Duty Techs on New Help Desk Tickets</span>
                                         </label>
                                     </div>
+                                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; padding-top:6px; border-top:1px solid #F1F5F9;">
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>User Credentials SMTP</label>
+                                            <div class="custom-dropdown" id="route-smtp-onboarding-dropdown">
+                                                <button type="button" class="dropdown-trigger" onclick="toggleDropdown('route-smtp-onboarding-dropdown')" style="width:100%; justify-content:space-between;">
+                                                    <span id="route-smtp-onboarding-label">Default</span>
+                                                    <i data-lucide="chevron-down" style="width:13px;height:13px;"></i>
+                                                </button>
+                                                <div class="dropdown-menu" id="route-smtp-onboarding-dropdown-menu" style="width:100%;"></div>
+                                            </div>
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Health Alerts SMTP</label>
+                                            <div class="custom-dropdown" id="route-smtp-alerts-dropdown">
+                                                <button type="button" class="dropdown-trigger" onclick="toggleDropdown('route-smtp-alerts-dropdown')" style="width:100%; justify-content:space-between;">
+                                                    <span id="route-smtp-alerts-label">Default</span>
+                                                    <i data-lucide="chevron-down" style="width:13px;height:13px;"></i>
+                                                </button>
+                                                <div class="dropdown-menu" id="route-smtp-alerts-dropdown-menu" style="width:100%;"></div>
+                                            </div>
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Help Desk Tickets SMTP</label>
+                                            <div class="custom-dropdown" id="route-smtp-tickets-dropdown">
+                                                <button type="button" class="dropdown-trigger" onclick="toggleDropdown('route-smtp-tickets-dropdown')" style="width:100%; justify-content:space-between;">
+                                                    <span id="route-smtp-tickets-label">Default</span>
+                                                    <i data-lucide="chevron-down" style="width:13px;height:13px;"></i>
+                                                </button>
+                                                <div class="dropdown-menu" id="route-smtp-tickets-dropdown-menu" style="width:100%;"></div>
+                                            </div>
+                                        </div>
+                                    </div>
                                     <div id="alerts-onduty-summary" style="font-size:12px; color:var(--text-secondary); padding: 8px 12px; background: #F8FAFC; border: 1px solid var(--border-light); border-radius: 8px;"></div>
                                     <div id="alerts-config-banner" style="display:none; font-size:12.5px; font-weight:600; padding:8px 12px; border-radius:8px;"></div>
                                 </div>
@@ -3703,52 +3735,68 @@
                                 </div>
                             </div>
 
-                            <!-- Card 3: SMTP Email Server -->
+                            <!-- Card 3: SMTP Configurations -->
                             <div class="admin-data-card">
-                                <div class="admin-card-header">
+                                <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
                                     <div>
-                                        <h3>SMTP Email Server</h3>
+                                        <h3>SMTP Configurations</h3>
                                         <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
-                                            Outbound mail settings used to notify On-Duty technicians.
+                                            Add multiple SMTP servers and assign them to User Onboarding, Health Alerts, or Help Desk Tickets.
                                         </div>
                                     </div>
+                                    <button type="button" class="btn-secondary" onclick="startNewSmtpProfile()">
+                                        <i data-lucide="plus" style="width: 13px; height: 13px;"></i>
+                                        <span>New SMTP Profile</span>
+                                    </button>
                                 </div>
-                                <div style="padding: 16px 20px; display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px;">
-                                    <div class="meta-field-group" style="margin:0;">
-                                        <label>SMTP Host</label>
-                                        <input type="text" id="smtp-host-input" class="meta-input" placeholder="e.g. smtp.gmail.com">
+                                <div id="smtp-profiles-list" style="padding: 12px 20px; display:flex; flex-direction:column; gap:8px; border-bottom:1px solid var(--border-light);"></div>
+                                <div style="padding: 16px 20px; display:flex; flex-direction:column; gap:12px;">
+                                    <div style="font-size:12.5px; font-weight:700; color:var(--text-primary);" id="smtp-editor-title">Add SMTP Profile</div>
+                                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px;">
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Profile Name</label>
+                                            <input type="text" id="smtp-name-input" class="meta-input" placeholder="e.g. Onboarding Mailer">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>SMTP Host</label>
+                                            <input type="text" id="smtp-host-input" class="meta-input" placeholder="e.g. smtp.gmail.com">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Port</label>
+                                            <input type="number" id="smtp-port-input" class="meta-input" placeholder="587" value="587">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Username</label>
+                                            <input type="text" id="smtp-user-input" class="meta-input" placeholder="alerts@company.com">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Password / App Password</label>
+                                            <input type="password" id="smtp-pass-input" class="meta-input" placeholder="Leave blank to keep existing">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>From Address <span style="font-weight:400; color:var(--text-muted);">(optional, defaults to Username)</span></label>
+                                            <input type="text" id="smtp-from-input" class="meta-input" placeholder="Same as Username if blank">
+                                        </div>
                                     </div>
-                                    <div class="meta-field-group" style="margin:0;">
-                                        <label>Port</label>
-                                        <input type="number" id="smtp-port-input" class="meta-input" placeholder="587" value="587">
-                                    </div>
-                                    <div class="meta-field-group" style="margin:0;">
-                                        <label>Username</label>
-                                        <input type="text" id="smtp-user-input" class="meta-input" placeholder="alerts@company.com">
-                                    </div>
-                                    <div class="meta-field-group" style="margin:0;">
-                                        <label>Password / App Password</label>
-                                        <input type="password" id="smtp-pass-input" class="meta-input" placeholder="Leave blank to keep existing">
-                                    </div>
-                                    <div class="meta-field-group" style="margin:0;">
-                                        <label>From Address <span style="font-weight:400; color:var(--text-muted);">(optional, defaults to Username)</span></label>
-                                        <input type="text" id="smtp-from-input" class="meta-input" placeholder="Same as Username if blank">
-                                    </div>
-                                    <div class="meta-field-group" style="margin:0; justify-content:flex-end;">
-                                        <label class="fd-switch" style="font-size:12.5px; font-weight:600; color:var(--text-secondary); padding: 8px 0;">
+                                    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                                        <label class="fd-switch" style="font-size:12.5px; font-weight:600; color:var(--text-secondary);">
                                             <input type="checkbox" id="smtp-secure-toggle">
                                             <span class="fd-switch-track"></span>
                                             <span>Implicit TLS (Port 465)</span>
                                         </label>
+                                        <button type="button" class="btn-primary" id="btn-save-smtp-profile" onclick="saveSmtpProfile()">
+                                            <i data-lucide="save" style="width: 13px; height: 13px;"></i>
+                                            <span id="smtp-save-btn-label">Save SMTP Profile</span>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Card 4: Triggered Alerts Log -->
+                            <!-- Card 4: Triggered Alerts Log (6 per page) -->
                             <div class="admin-data-card">
                                 <div class="admin-card-header">
                                     <h3>Recent Health Alerts</h3>
-                                    <span style="font-size: 12px; color: var(--text-muted);">Latest 100 telemetry threshold events</span>
+                                    <span style="font-size: 12px; color: var(--text-muted);">6 alerts per page</span>
                                 </div>
                                 <div class="table-scroll-wrap">
                                     <table class="admin-table">
@@ -3759,10 +3807,15 @@
                                                 <th>Metric</th>
                                                 <th>Details</th>
                                                 <th>Email Delivery</th>
+                                                <th>Action</th>
                                             </tr>
                                         </thead>
                                         <tbody id="admin-alerts-table-body"></tbody>
                                     </table>
+                                </div>
+                                <div class="pagination-container" id="alerts-pagination-bar" style="margin-top: 0; border: none; border-top: 1px solid var(--border-light); border-radius: 0; box-shadow: none;">
+                                    <div class="pagination-info" id="alerts-pagination-info">Showing 0 of 0 alerts</div>
+                                    <div class="pagination-actions" id="alerts-pagination-buttons"></div>
                                 </div>
                             </div>
                         </div>
@@ -7859,6 +7912,139 @@
             el.textContent = msg;
         }
 
+        let smtpProfilesList = [];
+        let smtpRoutesState = { onboarding: '', alerts: '', tickets: '' };
+        let editingSmtpProfileId = null;
+        let alertsCurrentPage = 1;
+        const alertsPerPage = 6;
+
+        function renderSmtpRoutingDropdowns() {
+            const tasks = ['onboarding', 'alerts', 'tickets'];
+            tasks.forEach(task => {
+                const menu = document.getElementById(`route-smtp-${task}-dropdown-menu`);
+                const lbl = document.getElementById(`route-smtp-${task}-label`);
+                if (!menu || !lbl) return;
+                const curId = smtpRoutesState[task] || (smtpProfilesList[0] ? smtpProfilesList[0].id : '');
+                const curProf = smtpProfilesList.find(p => p.id === curId);
+                lbl.textContent = curProf ? curProf.name : 'No SMTP configured';
+                if (smtpProfilesList.length === 0) {
+                    menu.innerHTML = '<div style="padding:8px 10px; font-size:12px; color:var(--text-muted);">Add an SMTP profile below first.</div>';
+                } else {
+                    menu.innerHTML = smtpProfilesList.map(p => {
+                        const sel = p.id === curId;
+                        return `<div class="dropdown-item ${sel ? 'selected' : ''}" onclick="selectSmtpRoute('${task}', '${escapeHtml(p.id)}')"><span>${escapeHtml(p.name)}</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+                    }).join('');
+                }
+            });
+        }
+
+        function selectSmtpRoute(task, profileId) {
+            smtpRoutesState[task] = profileId;
+            document.getElementById(`route-smtp-${task}-dropdown-menu`)?.classList.remove('open');
+            renderSmtpRoutingDropdowns();
+        }
+
+        function renderSmtpProfilesList() {
+            const box = document.getElementById('smtp-profiles-list');
+            if (!box) return;
+            if (smtpProfilesList.length === 0) {
+                box.innerHTML = '<div style="font-size:12.5px; color:var(--text-muted);">No SMTP profiles saved yet. Add one below.</div>';
+                return;
+            }
+            box.innerHTML = smtpProfilesList.map(p => `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 12px; background:#F8FAFC; border:1px solid var(--border-light); border-radius:8px;">
+                    <div style="min-width:0;">
+                        <div style="font-size:13px; font-weight:700; color:var(--text-primary);">${escapeHtml(p.name)}</div>
+                        <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(p.host)}:${p.port} • ${escapeHtml(p.user || 'no-auth')} ${p.secure ? '(TLS 465)' : ''}</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <button type="button" class="btn-icon-action" onclick="sendTestAlertEmail('${escapeHtml(p.id)}')" title="Send Test Email">Test</button>
+                        <button type="button" class="btn-icon-action" onclick="editSmtpProfile('${escapeHtml(p.id)}')" title="Edit">Edit</button>
+                        <button type="button" class="btn-icon-action power-action" onclick="deleteSmtpProfile('${escapeHtml(p.id)}')" title="Delete"><i data-lucide="trash-2" style="width:12px;height:12px;"></i></button>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function startNewSmtpProfile() {
+            editingSmtpProfileId = null;
+            document.getElementById('smtp-editor-title').textContent = 'Add SMTP Profile';
+            document.getElementById('smtp-save-btn-label').textContent = 'Save SMTP Profile';
+            document.getElementById('smtp-name-input').value = '';
+            document.getElementById('smtp-host-input').value = '';
+            document.getElementById('smtp-port-input').value = '587';
+            document.getElementById('smtp-user-input').value = '';
+            document.getElementById('smtp-pass-input').value = '';
+            document.getElementById('smtp-from-input').value = '';
+            document.getElementById('smtp-secure-toggle').checked = false;
+            document.getElementById('smtp-name-input').focus();
+        }
+
+        function editSmtpProfile(id) {
+            const p = smtpProfilesList.find(x => x.id === id);
+            if (!p) return;
+            editingSmtpProfileId = p.id;
+            document.getElementById('smtp-editor-title').textContent = `Edit SMTP Profile: ${p.name}`;
+            document.getElementById('smtp-save-btn-label').textContent = 'Update SMTP Profile';
+            document.getElementById('smtp-name-input').value = p.name || '';
+            document.getElementById('smtp-host-input').value = p.host || '';
+            document.getElementById('smtp-port-input').value = p.port || 587;
+            document.getElementById('smtp-user-input').value = p.user || '';
+            document.getElementById('smtp-pass-input').value = p.hasPass ? '********' : '';
+            document.getElementById('smtp-from-input').value = p.from || '';
+            document.getElementById('smtp-secure-toggle').checked = Boolean(p.secure);
+        }
+
+        async function saveSmtpProfile() {
+            const payload = {
+                name: document.getElementById('smtp-name-input').value.trim() || 'SMTP Profile',
+                host: document.getElementById('smtp-host-input').value.trim(),
+                port: Number(document.getElementById('smtp-port-input').value || 587),
+                user: document.getElementById('smtp-user-input').value.trim(),
+                pass: document.getElementById('smtp-pass-input').value,
+                from: document.getElementById('smtp-from-input').value.trim(),
+                secure: document.getElementById('smtp-secure-toggle').checked
+            };
+            if (!payload.host) {
+                showAlertConfigBanner('SMTP Host is required.', true);
+                return;
+            }
+            try {
+                const isEdit = Boolean(editingSmtpProfileId);
+                const url = isEdit ? `/api/admin/smtp/${encodeURIComponent(editingSmtpProfileId)}` : '/api/admin/smtp';
+                const res = await fetch(url, {
+                    method: isEdit ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    flashSaveButton('btn-save-smtp-profile', 'Saved!');
+                    showAlertConfigBanner(isEdit ? 'SMTP profile updated.' : 'SMTP profile added.');
+                    startNewSmtpProfile();
+                    loadAdminAlertsConfig();
+                } else {
+                    showAlertConfigBanner(data.error || 'Failed to save SMTP profile.', true);
+                }
+            } catch (e) {
+                showAlertConfigBanner('Connection error saving SMTP profile.', true);
+            }
+        }
+
+        async function deleteSmtpProfile(id) {
+            try {
+                const res = await fetch(`/api/admin/smtp/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    if (editingSmtpProfileId === id) startNewSmtpProfile();
+                    loadAdminAlertsConfig();
+                }
+            } catch (e) {}
+        }
+
         async function loadAdminAlertsConfig() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
             try {
@@ -7868,7 +8054,6 @@
                 if (!res.ok) return;
                 const data = await res.json();
                 const cfg = data.config || {};
-                const smtp = cfg.smtp || {};
                 document.getElementById('alerts-enabled-toggle').checked = cfg.enabled !== false;
                 document.getElementById('alerts-ticket-email-toggle').checked = cfg.notifyTicketsByEmail !== false;
                 document.getElementById('alert-disk-thresh').value = cfg.diskThreshold ?? 90;
@@ -7876,12 +8061,11 @@
                 document.getElementById('alert-ram-thresh').value = cfg.ramThreshold ?? 90;
                 document.getElementById('alert-sustained-samples').value = cfg.sustainedSamples ?? 3;
                 document.getElementById('alert-cooldown-mins').value = cfg.cooldownMinutes ?? 15;
-                document.getElementById('smtp-host-input').value = smtp.host || '';
-                document.getElementById('smtp-port-input').value = smtp.port || 587;
-                document.getElementById('smtp-user-input').value = smtp.user || '';
-                document.getElementById('smtp-pass-input').value = smtp.hasPass ? '********' : '';
-                document.getElementById('smtp-from-input').value = smtp.from || '';
-                document.getElementById('smtp-secure-toggle').checked = Boolean(smtp.secure);
+
+                smtpProfilesList = Array.isArray(cfg.smtpProfiles) ? cfg.smtpProfiles : [];
+                smtpRoutesState = { onboarding: '', alerts: '', tickets: '', ...(cfg.smtpRoutes || {}) };
+                renderSmtpProfilesList();
+                renderSmtpRoutingDropdowns();
 
                 const rcpts = Array.isArray(data.onDutyRecipients) ? data.onDutyRecipients : [];
                 const sumEl = document.getElementById('alerts-onduty-summary');
@@ -7895,15 +8079,27 @@
             } catch (e) {}
         }
 
-        function renderAdminAlertsTable(list) {
+        function renderAdminAlertsTable(list, preservePage = false) {
             const tbody = document.getElementById('admin-alerts-table-body');
+            const infoEl = document.getElementById('alerts-pagination-info');
+            const btnsEl = document.getElementById('alerts-pagination-buttons');
             if (!tbody) return;
             const arr = Array.isArray(list) ? list : [];
-            if (arr.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-muted);">No telemetry threshold alerts triggered yet.</td></tr>';
+            if (!preservePage) alertsCurrentPage = 1;
+            const total = arr.length;
+            const totalPages = Math.max(1, Math.ceil(total / alertsPerPage));
+            if (alertsCurrentPage > totalPages) alertsCurrentPage = totalPages;
+
+            if (total === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px; color:var(--text-muted);">No telemetry threshold alerts triggered yet.</td></tr>';
+                if (infoEl) infoEl.textContent = 'No alerts';
+                if (btnsEl) btnsEl.innerHTML = '';
                 return;
             }
-            tbody.innerHTML = arr.map(a => {
+
+            const startIdx = (alertsCurrentPage - 1) * alertsPerPage;
+            const slice = arr.slice(startIdx, startIdx + alertsPerPage);
+            tbody.innerHTML = slice.map(a => {
                 const ts = a.createdAt ? new Date(a.createdAt).toLocaleString() : '';
                 const devName = escapeHtml(a.alias ? `${a.alias} (${a.hostname})` : a.hostname);
                 return `
@@ -7913,9 +8109,50 @@
                         <td><span class="ticket-prio-pill high">${escapeHtml((a.metric || '').toUpperCase())}</span></td>
                         <td>${escapeHtml(a.message)}</td>
                         <td style="font-size:12px;">${escapeHtml(a.emailStatus || '')}${a.emailedTo && a.emailedTo.length ? ` (${escapeHtml(a.emailedTo.join(', '))})` : ''}</td>
+                        <td><button type="button" class="btn-icon-action danger" onclick="deleteHealthAlert('${escapeHtml(a.id)}')" style="padding:4px 8px;" title="Delete Alert"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button></td>
                     </tr>
                 `;
             }).join('');
+
+            if (infoEl) infoEl.textContent = `Showing ${startIdx + 1}-${Math.min(startIdx + alertsPerPage, total)} of ${total} alerts`;
+            if (btnsEl) {
+                btnsEl.innerHTML = '';
+                const prev = document.createElement('button');
+                prev.className = 'btn-page';
+                prev.textContent = '‹';
+                prev.disabled = alertsCurrentPage === 1;
+                prev.onclick = () => { if (alertsCurrentPage > 1) { alertsCurrentPage--; renderAdminAlertsTable(healthAlertsList, true); } };
+                btnsEl.appendChild(prev);
+
+                for (let p = 1; p <= totalPages; p++) {
+                    const b = document.createElement('button');
+                    b.className = 'btn-page' + (p === alertsCurrentPage ? ' active' : '');
+                    b.textContent = p;
+                    b.onclick = () => { alertsCurrentPage = p; renderAdminAlertsTable(healthAlertsList, true); };
+                    btnsEl.appendChild(b);
+                }
+
+                const next = document.createElement('button');
+                next.className = 'btn-page';
+                next.textContent = '›';
+                next.disabled = alertsCurrentPage === totalPages;
+                next.onclick = () => { if (alertsCurrentPage < totalPages) { alertsCurrentPage++; renderAdminAlertsTable(healthAlertsList, true); } };
+                btnsEl.appendChild(next);
+            }
+            lucide.createIcons();
+        }
+
+        async function deleteHealthAlert(id) {
+            try {
+                const res = await fetch(`/api/admin/alerts/${encodeURIComponent(id)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    healthAlertsList = healthAlertsList.filter(a => a.id !== id);
+                    renderAdminAlertsTable(healthAlertsList, true);
+                }
+            } catch (e) {}
         }
 
         async function saveAdminAlertsConfig() {
@@ -7927,14 +8164,7 @@
                 ramThreshold: Number(document.getElementById('alert-ram-thresh').value || 90),
                 sustainedSamples: Number(document.getElementById('alert-sustained-samples').value || 3),
                 cooldownMinutes: Number(document.getElementById('alert-cooldown-mins').value || 15),
-                smtp: {
-                    host: document.getElementById('smtp-host-input').value.trim(),
-                    port: Number(document.getElementById('smtp-port-input').value || 587),
-                    user: document.getElementById('smtp-user-input').value.trim(),
-                    pass: document.getElementById('smtp-pass-input').value,
-                    from: document.getElementById('smtp-from-input').value.trim(),
-                    secure: document.getElementById('smtp-secure-toggle').checked
-                }
+                smtpRoutes: smtpRoutesState
             };
             try {
                 const res = await fetch('/api/admin/alerts/config', {
@@ -7945,7 +8175,7 @@
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
                     flashSaveButton('btn-save-alert-settings', 'Saved!');
-                    showAlertConfigBanner('Health alert thresholds and SMTP settings saved.');
+                    showAlertConfigBanner('Health alert thresholds and SMTP routing saved.');
                     loadAdminAlertsConfig();
                 } else {
                     showAlertConfigBanner(data.error || 'Failed to save alert settings.', true);
@@ -7955,11 +8185,12 @@
             }
         }
 
-        async function sendTestAlertEmail() {
+        async function sendTestAlertEmail(profileId = null) {
             try {
                 const res = await fetch('/api/admin/alerts/test-email', {
                     method: 'POST',
-                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify(profileId ? { profileId } : {})
                 });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
