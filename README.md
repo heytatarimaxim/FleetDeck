@@ -1,20 +1,20 @@
 # FleetDeck
 
-Self-hosted remote monitoring and management (RMM) hub and Windows desktop agent with live screen streaming, hardware telemetry, WASAPI loopback audio, remote mouse/keyboard input, and an interactive PowerShell console.
+Self-hosted remote desktop and fleet controller for Windows machines, built on Node.js and Python.
 
 ![FleetDeck Demo](https://github.com/user-attachments/assets/994b8799-0683-4820-bd1a-f19ba5df7f52)
 
-## Architecture
+## What's in here
 
-- **Central Hub (`server/server.js`):** Express + WebSocket broker (`ws`) with scrypt-hashed RBAC accounts, disk-persisted sessions (`sessions.json`), persistent enrollment tokens, `stream_demand` capture gating, OTA agent updates, ping/pong stale-socket reaping, and send-buffer backpressure protection.
-- **Web Dashboard (`server/public/index.html`):** Responsive desktop/mobile fleet grid, single-slot `ImageBitmap` video decoder, optional WebRTC H.264 video + Web Audio API playback, interactive `xterm.js` console, and `/admin` management panel.
-- **Windows Agent (`agent/agent.py`):** Python 3.10+ client using `mss`, `opencv-python`, `psutil`, `websockets`, Win32 ConPTY + clipboard sync, on-demand `soundcard` (WASAPI loopback), and optional `aiortc` (WebRTC).
+- `server/server.js`: Node/Express hub and WebSocket relay (`ws`). Handles user accounts (`users.json`), persistent sessions (`sessions.json`), enrollment tokens (`tokens.json`), audit logs, and an optional demo machine (`DEMO-WORKSTATION-01`).
+- `server/public/index.html`: Web UI with live screen view (JPEG / optional WebRTC + audio), remote mouse/keyboard + mobile touch, ConPTY PowerShell via `xterm.js`, clipboard sync, and admin pages.
+- `agent/agent.py`: Windows Python agent (`mss`, `opencv-python`, `psutil`, `websockets`, optional `soundcard`/`aiortc`). Includes a `LocalSystem` service mode (`--service`) so screen capture and input still work on UAC prompts and the lock screen.
 
-See [CHANGELOG.md](CHANGELOG.md) for recent releases (`v2.5.0`: ConPTY shell, clipboard sync, OS macros, mobile touch controls).
+See [CHANGELOG.md](CHANGELOG.md) for release history.
 
-## Quick Start
+## Running it
 
-### 1. Run the Hub
+Start the hub:
 
 ```bash
 cd server
@@ -22,32 +22,28 @@ npm install
 node server.js
 ```
 
-On first boot (when `server/users.json` and `server/tokens.json` do not exist):
-- A default administrator account is initialized (`FLEETDECK_ADMIN_USER` / `FLEETDECK_ADMIN_EMAIL` / `FLEETDECK_ADMIN_PASS`, or a random generated password printed once to stdout).
-- A unique enrollment key (`fldk_live_...`) is generated and saved to `server/tokens.json`.
-- Copy `server/.env.example` to set custom values if needed.
+On first start it prints a generated admin password (unless you set `FLEETDECK_ADMIN_USER` / `FLEETDECK_ADMIN_PASS` via `server/.env`) and writes an enrollment key to `server/tokens.json`.
 
-### 2. Enroll a Windows Agent
-
-Open the dashboard at `http://<hub-host>:3030`, sign in, open **Admin -> Deployment Tokens**, and run the generated PowerShell bootstrap command on the target Windows machine:
+Open `http://<hub-ip>:3030`, sign in, go to **Admin -> Enrollment Keys**, and run the generated PowerShell command on the Windows PC you want to add:
 
 ```powershell
-irm "http://<hub-host>:3030/install.ps1?token=<enrollment-token>" | iex
+irm "http://<hub-ip>:3030/install.ps1?token=<enrollment-token>" | iex
 ```
 
-Or run manually from `agent/`:
+Run PowerShell as Administrator if you want the `FleetDeckElevation` Windows service installed for UAC, `Ctrl+Alt+Del`, and lock-screen control.
+
+Manual agent launch without the installer:
 
 ```powershell
+cd agent
 pip install -r requirements.txt
-python agent.py --hub ws://<hub-host>:3030 --token <enrollment-token>
+python agent.py --hub ws://<hub-ip>:3030 --token <enrollment-token>
 ```
 
-## Security Notes
+## Reverse proxy
 
-- Always terminate TLS (`https://` / `wss://`) with a reverse proxy (Nginx or Caddy) before exposing the hub outside a trusted LAN. Forward `X-Forwarded-Proto: https` so generated enrollment scripts use `https://` and `wss://`.
-- `server/users.json`, `server/tokens.json`, `server/sessions.json`, `server/devices.json`, and `.env` are gitignored so live credentials, session tokens, and host inventories are never committed.
-- Both viewer WebSocket sessions and agent enrollment handshakes validate active tokens server-side (`1008` close on invalid/missing auth).
+If exposing FleetDeck outside a local network, put Nginx or Caddy in front of it for HTTPS/WSS and forward `X-Forwarded-Proto: https` so generated install commands use `https://` and `wss://`. Runtime files (`users.json`, `tokens.json`, `sessions.json`, `devices.json`, `.env`) are gitignored.
 
 ## License
 
-Source-Available (No Public Redistribution): see [LICENSE](LICENSE). Local use and private modifications are permitted; publishing or redistributing original or modified versions is prohibited.
+Source-available, no public redistribution. See [LICENSE](LICENSE).
