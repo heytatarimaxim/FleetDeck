@@ -69,7 +69,7 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.10.3"
+AGENT_VERSION = "2.10.4"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
@@ -297,14 +297,21 @@ def inject_mouse_event(action, norm_x, norm_y, button=0, delta_y=0):
         return
     last_input_time = time.time()
 
-    # Map normalized coordinates strictly to the active target monitor's bounding box
-    m_left = current_monitor_bounds.get("left", 0)
-    m_top = current_monitor_bounds.get("top", 0)
-    m_w = current_monitor_bounds.get("width", user32.GetSystemMetrics(0))
-    m_h = current_monitor_bounds.get("height", user32.GetSystemMetrics(1))
+    # Map normalized coordinates to active monitor bounds or full virtual desktop
+    nx = max(0.0, min(1.0, float(norm_x)))
+    ny = max(0.0, min(1.0, float(norm_y)))
+    v_left = user32.GetSystemMetrics(76)   # SM_XVIRTUALSCREEN
+    v_top = user32.GetSystemMetrics(77)    # SM_YVIRTUALSCREEN
+    v_w = user32.GetSystemMetrics(78) or user32.GetSystemMetrics(0)  # SM_CXVIRTUALSCREEN
+    v_h = user32.GetSystemMetrics(79) or user32.GetSystemMetrics(1)  # SM_CYVIRTUALSCREEN
 
-    target_x = m_left + int(norm_x * m_w)
-    target_y = m_top + int(norm_y * m_h)
+    m_left = current_monitor_bounds.get("left", v_left)
+    m_top = current_monitor_bounds.get("top", v_top)
+    m_w = current_monitor_bounds.get("width", v_w)
+    m_h = current_monitor_bounds.get("height", v_h)
+
+    target_x = m_left + int(nx * m_w)
+    target_y = m_top + int(ny * m_h)
 
     displacement = abs(target_x - last_cursor_pos[0]) + abs(target_y - last_cursor_pos[1])
     if action in ('down', 'up') or displacement > 4 or last_cursor_pos[0] < 0:
@@ -1729,17 +1736,28 @@ async def agent_main():
                     stop_cap = threading.Event()
                     frame_q = queue.Queue(maxsize=2)
 
+                    last_cap_heartbeat = time.time()
+
                     def capture_worker():
-                        nonlocal frame_q
+                        nonlocal frame_q, last_cap_heartbeat
                         global current_desktop_name, latest_frame_bgr
                         local_sct = None
+                        dxgi_cam = None
+                        dxgi_tried = False
                         last_desk = None
                         frame_counter = 0
+                        prev_sample = None
+                        last_sent_time = 0.0
+                        last_motion_time = time.time()
+                        encode_params_static = [int(cv2.IMWRITE_JPEG_QUALITY), max(45, JPEG_QUALITY_LIVE - 15)]
+
                         while not stop_cap.is_set() and not loop.is_closed():
+                            last_cap_heartbeat = time.time()
                             mode_snapshot = stream_mode
                             if mode_snapshot == "idle":
                                 with latest_frame_lock:
                                     latest_frame_bgr = None
+                                prev_sample = None
                                 time.sleep(0.08)
                                 continue
 
@@ -1747,44 +1765,79 @@ async def agent_main():
                             is_live = mode_snapshot == "live"
                             target_w = SCALE_WIDTH if is_live else THUMB_WIDTH
                             target_h = SCALE_HEIGHT if is_live else THUMB_HEIGHT
-                            interval = FRAME_INTERVAL if is_live else (1.0 / THUMB_FPS)
-                            enc_params = encode_params_live if is_live else encode_params_thumb
 
                             try:
                                 desk_name, switched = switch_thread_to_input_desktop()
                                 if desk_name != current_desktop_name:
                                     current_desktop_name = desk_name
-                                if local_sct is None or switched or desk_name != last_desk:
-                                    if local_sct is not None:
-                                        try: local_sct.close()
-                                        except Exception: pass
-                                    local_sct = mss.mss()
-                                    last_desk = desk_name
 
-                                target_mon = get_target_monitor(local_sct)
-                                raw_shot = local_sct.grab(target_mon)
-                                img = np.array(raw_shot)
-                                del raw_shot
-                                if img.shape[2] == 4:
-                                    img = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+                                # Lazy-init DXGI (dxcam / bettercam) on Default desktop, fallback to mss
+                                if not dxgi_tried and desk_name == "Default":
+                                    dxgi_tried = True
+                                    for mod_name in ("dxcam", "bettercam"):
+                                        try:
+                                            dx_mod = __import__(mod_name)
+                                            dxgi_cam = dx_mod.create(output_color="BGR")
+                                            break
+                                        except Exception:
+                                            dxgi_cam = None
+
+                                img = None
+                                if dxgi_cam is not None and desk_name == "Default":
+                                    try:
+                                        img = dxgi_cam.grab()
+                                    except Exception:
+                                        dxgi_cam = None
+                                        img = None
+
+                                if img is None:
+                                    if local_sct is None or switched or desk_name != last_desk:
+                                        if local_sct is not None:
+                                            try: local_sct.close()
+                                            except Exception: pass
+                                        local_sct = mss.mss()
+                                        last_desk = desk_name
+                                    target_mon = get_target_monitor(local_sct)
+                                    raw_shot = local_sct.grab(target_mon)
+                                    img = np.array(raw_shot)
+                                    del raw_shot
+                                    if img.shape[2] == 4:
+                                        img = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+
                                 if img.shape[1] != target_w or img.shape[0] != target_h:
                                     frame = cv2.resize(img, (target_w, target_h), interpolation=cv2.INTER_LINEAR)
                                 else:
                                     frame = img
 
+                                # Dirty-rect / frame diffing + adaptive FPS & JPEG quality
+                                sample = frame[::8, ::8]
+                                now_ts = time.time()
+                                changed = prev_sample is None or sample.shape != prev_sample.shape or not np.array_equal(sample, prev_sample)
+                                if changed:
+                                    prev_sample = sample.copy()
+                                    last_motion_time = now_ts
+
+                                recent_input = (now_ts - last_input_time) < 1.5
+                                is_static = is_live and not recent_input and (now_ts - last_motion_time) > 1.5
+                                interval = (0.25 if is_static else FRAME_INTERVAL) if is_live else (1.0 / THUMB_FPS)
+                                enc_params = (encode_params_static if is_static else encode_params_live) if is_live else encode_params_thumb
+
                                 if is_live or webrtc_pcs:
                                     with latest_frame_lock:
                                         latest_frame_bgr = frame
 
-                                _, jpeg = cv2.imencode('.jpg', frame, enc_params)
-                                packet = header_bytes + jpeg.tobytes()
-                                try:
-                                    frame_q.put_nowait(packet)
-                                except queue.Full:
-                                    try: frame_q.get_nowait()
-                                    except Exception: pass
-                                    try: frame_q.put_nowait(packet)
-                                    except Exception: pass
+                                # Skip sending identical frames (keepalive every 2.0s)
+                                if changed or (now_ts - last_sent_time) >= 2.0:
+                                    _, jpeg = cv2.imencode('.jpg', frame, enc_params)
+                                    packet = header_bytes + jpeg.tobytes()
+                                    last_sent_time = now_ts
+                                    try:
+                                        frame_q.put_nowait(packet)
+                                    except queue.Full:
+                                        try: frame_q.get_nowait()
+                                        except Exception: pass
+                                        try: frame_q.put_nowait(packet)
+                                        except Exception: pass
 
                                 frame_counter += 1
                                 if frame_counter >= 600:
@@ -1814,9 +1867,17 @@ async def agent_main():
                             if stream_mode == "idle":
                                 await stream_wake_event.wait()
                                 continue
-                            pkt = await loop.run_in_executor(None, frame_q.get)
-                            if pkt:
-                                await ws.send(pkt)
+                            # Self-healing watchdog: respawn capture thread if stalled
+                            if not cap_thread.is_alive() or (time.time() - last_cap_heartbeat) > 6.0:
+                                last_cap_heartbeat = time.time()
+                                cap_thread = threading.Thread(target=capture_worker, daemon=True, name="FleetDeck-Capture")
+                                cap_thread.start()
+                            try:
+                                pkt = await asyncio.wait_for(loop.run_in_executor(None, frame_q.get, True, 1.0), timeout=1.5)
+                                if pkt:
+                                    await ws.send(pkt)
+                            except (queue.Empty, asyncio.TimeoutError):
+                                continue
                     finally:
                         stop_cap.set()
                         try: frame_q.put_nowait(None)
@@ -2009,6 +2070,19 @@ async def agent_main():
 
                                 offer = RTCSessionDescription(sdp=offer_sdp, type="offer")
                                 await pc.setRemoteDescription(offer)
+                                try:
+                                    from aiortc import RTCRtpSender
+                                    caps = RTCRtpSender.getCapabilities("video")
+                                    if caps and caps.codecs:
+                                        h264 = [c for c in caps.codecs if "H264" in c.mimeType.upper()]
+                                        vp8 = [c for c in caps.codecs if "VP8" in c.mimeType.upper()]
+                                        rest = [c for c in caps.codecs if c not in h264 and c not in vp8]
+                                        pref = h264 + vp8 + rest
+                                        for t in pc.getTransceivers():
+                                            if t.kind == "video" and pref:
+                                                t.setCodecPreferences(pref)
+                                except Exception:
+                                    pass
                                 answer = await pc.createAnswer()
                                 await pc.setLocalDescription(answer)
 
