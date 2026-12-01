@@ -3591,41 +3591,56 @@
                         </div>
 
                         <!-- Sub-tab 4: Health Alerts (Disk, CPU, RAM) & SMTP -->
-                        <div id="admin-tab-alerts" class="admin-data-card" style="display: none; overflow: visible;">
-                            <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
-                                <div>
-                                    <h3>Telemetry Health Alerts &amp; On-Duty Emailing</h3>
-                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
-                                        Monitors active machines for Low Disk, High CPU, and High RAM usage (offline machines do not trigger alerts). Delivered only to On-Duty technicians.
+                        <div id="admin-tab-alerts" style="display: none; flex-direction: column; gap: 16px;">
+                            <!-- Card 1: Routing & Controls -->
+                            <div class="admin-data-card">
+                                <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+                                    <div>
+                                        <h3>Alert Routing &amp; Controls</h3>
+                                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
+                                            Monitors active machines for Low Disk, High CPU, and High RAM usage (offline machines do not trigger alerts). Delivered only to On-Duty technicians.
+                                        </div>
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                        <button type="button" class="btn-secondary" onclick="sendTestAlertEmail()">
+                                            <i data-lucide="mail" style="width: 13px; height: 13px;"></i>
+                                            <span>Send Test Email</span>
+                                        </button>
+                                        <button type="button" class="btn-primary" onclick="saveAdminAlertsConfig()">
+                                            <i data-lucide="save" style="width: 13px; height: 13px;"></i>
+                                            <span>Save Settings</span>
+                                        </button>
                                     </div>
                                 </div>
-                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                    <button type="button" class="btn-secondary" onclick="sendTestAlertEmail()">
-                                        <i data-lucide="mail" style="width: 13px; height: 13px;"></i>
-                                        <span>Send Test Email</span>
-                                    </button>
-                                    <button type="button" class="btn-primary" onclick="saveAdminAlertsConfig()">
-                                        <i data-lucide="save" style="width: 13px; height: 13px;"></i>
-                                        <span>Save Settings</span>
-                                    </button>
+                                <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px;">
+                                    <div style="display:flex; flex-wrap:wrap; gap:18px; align-items:center;">
+                                        <label class="fd-switch" style="font-size:13px; font-weight:600; color:var(--text-primary);">
+                                            <input type="checkbox" id="alerts-enabled-toggle" checked>
+                                            <span class="fd-switch-track"></span>
+                                            <span>Enable Telemetry Health Alerts</span>
+                                        </label>
+                                        <label class="fd-switch" style="font-size:13px; font-weight:600; color:var(--text-primary);">
+                                            <input type="checkbox" id="alerts-ticket-email-toggle" checked>
+                                            <span class="fd-switch-track"></span>
+                                            <span>Email On-Duty Techs on New Help Desk Tickets</span>
+                                        </label>
+                                    </div>
+                                    <div id="alerts-onduty-summary" style="font-size:12px; color:var(--text-secondary); padding: 8px 12px; background: #F8FAFC; border: 1px solid var(--border-light); border-radius: 8px;"></div>
+                                    <div id="alerts-config-banner" style="display:none; font-size:12.5px; font-weight:600; padding:8px 12px; border-radius:8px;"></div>
                                 </div>
                             </div>
 
-                            <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid var(--border-light);">
-                                <div style="display:flex; flex-wrap:wrap; gap:18px; align-items:center;">
-                                    <label class="fd-switch" style="font-size:13px; font-weight:600; color:var(--text-primary);">
-                                        <input type="checkbox" id="alerts-enabled-toggle" checked>
-                                        <span class="fd-switch-track"></span>
-                                        <span>Enable Telemetry Health Alerts</span>
-                                    </label>
-                                    <label class="fd-switch" style="font-size:13px; font-weight:600; color:var(--text-primary);">
-                                        <input type="checkbox" id="alerts-ticket-email-toggle" checked>
-                                        <span class="fd-switch-track"></span>
-                                        <span>Email On-Duty Techs on New Help Desk Tickets</span>
-                                    </label>
+                            <!-- Card 2: Telemetry Thresholds -->
+                            <div class="admin-data-card">
+                                <div class="admin-card-header">
+                                    <div>
+                                        <h3>Telemetry Thresholds</h3>
+                                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
+                                            Configure trigger percentages, sustained sample counts, and repeat cooldowns.
+                                        </div>
+                                    </div>
                                 </div>
-
-                                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;">
+                                <div style="padding: 16px 20px; display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;">
                                     <div class="meta-field-group" style="margin:0;">
                                         <label>Low Disk Usage (%)</label>
                                         <input type="number" id="alert-disk-thresh" class="meta-input" min="50" max="99" value="90">
@@ -3647,57 +3662,69 @@
                                         <input type="number" id="alert-cooldown-mins" class="meta-input" min="1" max="1440" value="15">
                                     </div>
                                 </div>
+                            </div>
 
-                                <div style="padding-top:8px; border-top:1px solid #F1F5F9;">
-                                    <div style="font-size:12.5px; font-weight:700; color:var(--text-primary); margin-bottom:8px;">SMTP Email Server</div>
-                                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px;">
-                                        <div class="meta-field-group" style="margin:0;">
-                                            <label>SMTP Host</label>
-                                            <input type="text" id="smtp-host-input" class="meta-input" placeholder="e.g. smtp.gmail.com">
-                                        </div>
-                                        <div class="meta-field-group" style="margin:0;">
-                                            <label>Port</label>
-                                            <input type="number" id="smtp-port-input" class="meta-input" placeholder="587" value="587">
-                                        </div>
-                                        <div class="meta-field-group" style="margin:0;">
-                                            <label>Username</label>
-                                            <input type="text" id="smtp-user-input" class="meta-input" placeholder="alerts@company.com">
-                                        </div>
-                                        <div class="meta-field-group" style="margin:0;">
-                                            <label>Password / App Password</label>
-                                            <input type="password" id="smtp-pass-input" class="meta-input" placeholder="Leave blank to keep existing">
-                                        </div>
-                                        <div class="meta-field-group" style="margin:0;">
-                                            <label>From Address</label>
-                                            <input type="text" id="smtp-from-input" class="meta-input" placeholder="alerts@company.com">
-                                        </div>
-                                        <div class="meta-field-group" style="margin:0; justify-content:flex-end;">
-                                            <label class="fd-switch" style="font-size:12.5px; font-weight:600; color:var(--text-secondary); padding: 8px 0;">
-                                                <input type="checkbox" id="smtp-secure-toggle">
-                                                <span class="fd-switch-track"></span>
-                                                <span>Implicit TLS (Port 465)</span>
-                                            </label>
+                            <!-- Card 3: SMTP Email Server -->
+                            <div class="admin-data-card">
+                                <div class="admin-card-header">
+                                    <div>
+                                        <h3>SMTP Email Server</h3>
+                                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
+                                            Outbound mail settings used to notify On-Duty technicians.
                                         </div>
                                     </div>
                                 </div>
-
-                                <div id="alerts-onduty-summary" style="font-size:12px; color:var(--text-secondary);"></div>
-                                <div id="alerts-config-banner" style="display:none; font-size:12.5px; font-weight:600; padding:8px 12px; border-radius:8px;"></div>
+                                <div style="padding: 16px 20px; display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px;">
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>SMTP Host</label>
+                                        <input type="text" id="smtp-host-input" class="meta-input" placeholder="e.g. smtp.gmail.com">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>Port</label>
+                                        <input type="number" id="smtp-port-input" class="meta-input" placeholder="587" value="587">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>Username</label>
+                                        <input type="text" id="smtp-user-input" class="meta-input" placeholder="alerts@company.com">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>Password / App Password</label>
+                                        <input type="password" id="smtp-pass-input" class="meta-input" placeholder="Leave blank to keep existing">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>From Address</label>
+                                        <input type="text" id="smtp-from-input" class="meta-input" placeholder="alerts@company.com">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0; justify-content:flex-end;">
+                                        <label class="fd-switch" style="font-size:12.5px; font-weight:600; color:var(--text-secondary); padding: 8px 0;">
+                                            <input type="checkbox" id="smtp-secure-toggle">
+                                            <span class="fd-switch-track"></span>
+                                            <span>Implicit TLS (Port 465)</span>
+                                        </label>
+                                    </div>
+                                </div>
                             </div>
 
-                            <div class="table-scroll-wrap">
-                                <table class="admin-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Time</th>
-                                            <th>Device</th>
-                                            <th>Metric</th>
-                                            <th>Details</th>
-                                            <th>Email Delivery</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="admin-alerts-table-body"></tbody>
-                                </table>
+                            <!-- Card 4: Triggered Alerts Log -->
+                            <div class="admin-data-card">
+                                <div class="admin-card-header">
+                                    <h3>Recent Health Alerts</h3>
+                                    <span style="font-size: 12px; color: var(--text-muted);">Latest 100 telemetry threshold events</span>
+                                </div>
+                                <div class="table-scroll-wrap">
+                                    <table class="admin-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Time</th>
+                                                <th>Device</th>
+                                                <th>Metric</th>
+                                                <th>Details</th>
+                                                <th>Email Delivery</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="admin-alerts-table-body"></tbody>
+                                    </table>
+                                </div>
                             </div>
                         </div>
 
@@ -4428,7 +4455,7 @@
                 document.getElementById('subnav-admin-audit')?.classList.add('active');
                 loadAdminData();
             } else if (tabName === 'alerts') {
-                document.getElementById('admin-tab-alerts').style.display = 'block';
+                document.getElementById('admin-tab-alerts').style.display = 'flex';
                 document.getElementById('subnav-admin-alerts')?.classList.add('active');
                 loadAdminAlertsConfig();
             }
