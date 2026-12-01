@@ -3922,10 +3922,9 @@
                                     <button type="button" onclick="closeInspectorPopovers()" title="Close" style="border:none; background:transparent; color:var(--text-secondary); cursor:pointer; font-size:16px; line-height:1; padding:0 2px;">&times;</button>
                                 </div>
                             </div>
-                            <textarea id="clipboard-text-input" class="clipboard-textarea" placeholder="Paste text here to send, or pull current Windows clipboard..."></textarea>
+                            <textarea id="clipboard-text-input" class="clipboard-textarea" placeholder="Paste text here to send to the remote Windows clipboard..."></textarea>
                             <div class="clipboard-actions">
                                 <button class="btn-primary" onclick="sendClipboardToPC()">Send to PC</button>
-                                <button class="btn-icon-action" onclick="pullClipboardFromPC()">Pull from PC</button>
                             </div>
                             <div class="clipboard-status" id="clipboard-status">Ready</div>
                         </div>
@@ -5165,9 +5164,7 @@
                             xtermTerm.writeln(`\r\n\x1b[33m[Shell exited with code ${msg.code ?? 0}. Click Restart to respawn]\x1b[0m`);
                         }
                     } else if (msg.type === 'clipboard_update') {
-                        if (msg.id === activeInspectorId) {
-                            handleRemoteClipboardUpdate(msg.text || '');
-                        }
+                        // Remote PC -> Local PC clipboard sync disabled
                     } else if (msg.type === 'support_history') {
                         if (msg.id) {
                             supportChatsByDevice.set(msg.id, Array.isArray(msg.messages) ? msg.messages : []);
