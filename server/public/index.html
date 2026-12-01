@@ -7276,12 +7276,19 @@
         // ----------------------------------------------------
         // Help Desk Ticketing (/tickets) & Demo Ctrl+H Flow
         // ----------------------------------------------------
+        let ticketAssignees = [];
+
         async function loadTickets() {
             if (!sessionToken) return;
             try {
-                const res = await fetch('/api/tickets', {
-                    headers: { 'Authorization': `Bearer ${sessionToken}` }
-                });
+                const [res, aRes] = await Promise.all([
+                    fetch('/api/tickets', { headers: { 'Authorization': `Bearer ${sessionToken}` } }),
+                    fetch('/api/tickets/assignees', { headers: { 'Authorization': `Bearer ${sessionToken}` } })
+                ]);
+                if (aRes && aRes.ok) {
+                    const aData = await aRes.json();
+                    ticketAssignees = Array.isArray(aData.assignees) ? aData.assignees : [];
+                }
                 if (res.ok) {
                     const data = await res.json();
                     helpTickets = Array.isArray(data.tickets) ? data.tickets : [];
@@ -7347,6 +7354,28 @@
             if (st === 'in_progress') return 'In Progress';
             if (st === 'resolved') return 'Resolved';
             return 'Open';
+        }
+
+        async function assignTicketTo(ticketId, userId) {
+            closeAllDropdowns();
+            try {
+                const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify({ assignedTo: userId || null })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    showToast('Assign Failed', data.error || 'Could not reassign ticket', 'error');
+                    return;
+                }
+                const idx = helpTickets.findIndex(x => x.id === ticketId);
+                if (idx >= 0) helpTickets[idx] = data.ticket;
+                renderTicketsView();
+                showToast('Ticket Assigned', data.ticket.assignedToName ? `Assigned to ${data.ticket.assignedToName}` : 'Unassigned', 'success');
+            } catch (e) {
+                showToast('Error', 'Network error reassigning ticket', 'error');
+            }
         }
 
         function renderTicketsView() {
@@ -7451,6 +7480,16 @@
                     </div>
                     <div class="ticket-detail-actions">
                         ${t.deviceId ? `<button type="button" class="btn-icon-action primary" onclick="openInspector('${escapeHtml(t.deviceId)}')" ${canConnect ? '' : 'title="Machine currently offline"'}>Connect Console</button>` : ''}
+                        <div class="custom-dropdown" id="ticket-assign-dropdown">
+                            <button type="button" class="dropdown-trigger" onclick="toggleDropdown('ticket-assign-dropdown')" style="padding:5px 10px;">
+                                <span>${escapeHtml(t.assignedToName || 'Unassigned')}</span>
+                                <i data-lucide="chevron-down" style="width: 13px; height: 13px; margin-left: 4px;"></i>
+                            </button>
+                            <div class="dropdown-menu" id="ticket-assign-dropdown-menu" style="min-width:170px;">
+                                <div class="dropdown-item ${!t.assignedTo ? 'selected' : ''}" onclick="assignTicketTo('${escapeHtml(t.id)}', '')"><span>Unassigned</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                ${ticketAssignees.map(u => `<div class="dropdown-item ${t.assignedTo === u.id ? 'selected' : ''}" onclick="assignTicketTo('${escapeHtml(t.id)}', '${escapeHtml(u.id)}')"><span>${escapeHtml(u.name)} <small style="color:${u.onDuty ? '#10B981' : '#94A3B8'};">(${u.onDuty ? 'On Duty' : 'Off'})</small></span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>`).join('')}
+                            </div>
+                        </div>
                         <div class="custom-dropdown" id="ticket-status-dropdown">
                             <button type="button" class="dropdown-trigger" onclick="toggleDropdown('ticket-status-dropdown')" style="padding:5px 10px;">
                                 <span>${formatTicketStatusLabel(t.status)}</span>

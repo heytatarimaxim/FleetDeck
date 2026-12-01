@@ -1867,6 +1867,16 @@ app.post('/api/tickets/:id/reply', authMiddleware, (req, res) => {
     res.json({ success: true, ticket, message: msg });
 });
 
+app.get('/api/tickets/assignees', authMiddleware, (req, res) => {
+    const list = users.map(u => ({
+        id: u.id,
+        name: u.name,
+        role: u.role,
+        onDuty: u.onDuty !== false
+    }));
+    res.json({ assignees: list });
+});
+
 app.patch('/api/tickets/:id', authMiddleware, (req, res) => {
     const ticket = ticketsStore.find(t => t.id === req.params.id);
     if (!ticket) {
@@ -1878,9 +1888,23 @@ app.patch('/api/tickets/:id', authMiddleware, (req, res) => {
     if (req.body.priority && ALLOWED_TICKET_PRIORITY.has(req.body.priority)) {
         ticket.priority = req.body.priority;
     }
+    if (Object.prototype.hasOwnProperty.call(req.body, 'assignedTo')) {
+        const targetUid = req.body.assignedTo ? String(req.body.assignedTo) : '';
+        if (!targetUid) {
+            ticket.assignedTo = null;
+            ticket.assignedToName = null;
+        } else {
+            const assignee = users.find(u => u.id === targetUid);
+            if (!assignee) {
+                return res.status(404).json({ error: 'Assignee user not found' });
+            }
+            ticket.assignedTo = assignee.id;
+            ticket.assignedToName = assignee.name;
+        }
+    }
     ticket.updatedAt = new Date().toISOString();
     saveTicketsToDisk();
-    logAudit(`${req.user.name} (${req.user.role})`, 'Ticket Update', ticket.id, `Status: ${ticket.status}`);
+    logAudit(`${req.user.name} (${req.user.role})`, 'Ticket Update', ticket.id, `Status: ${ticket.status}${ticket.assignedToName ? `, Assigned: ${ticket.assignedToName}` : ''}`);
     broadcastOnDutyEvent('ticket_update', { ticket });
     res.json({ success: true, ticket });
 });

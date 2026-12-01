@@ -1516,6 +1516,11 @@ def show_ticket_reply_notification(ws, loop, ticket_id: str, subject: str, autho
     if platform.system() != "Windows":
         print(f"[Ticket {ticket_id}] {author}: {text}")
         return
+    try:
+        import winsound
+        winsound.MessageBeep(winsound.MB_ICONASTERISK)
+    except Exception:
+        pass
 
     def _run_popup():
         try:
