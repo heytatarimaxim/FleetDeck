@@ -69,7 +69,7 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.10.2"
+AGENT_VERSION = "2.10.3"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
