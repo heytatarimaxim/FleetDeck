@@ -4720,6 +4720,26 @@
             lucide.createIcons();
         }
 
+        async function deleteUser(userId) {
+            if (!userId) return;
+            if (!confirm('Delete this user account? Active sessions for this user will be revoked.')) return;
+            try {
+                const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    showToast('Delete Failed', data.error || 'Could not delete user', 'error');
+                    return;
+                }
+                showToast('User Deleted', 'Account removed and sessions revoked', 'success');
+                loadAdminData();
+            } catch (e) {
+                showToast('Error', 'Network error deleting user', 'error');
+            }
+        }
+
         function renderTokensTable(tokensList) {
             const tbody = document.getElementById('admin-tokens-table-body');
             tbody.innerHTML = '';
