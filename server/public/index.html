@@ -59,9 +59,42 @@
 
         #app-root {
             display: flex;
-            width: 100vw;
+            width: 100%;
             height: 100vh;
+            height: 100dvh;
             overflow: hidden;
+        }
+
+        .mobile-menu-btn {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            border: 1px solid var(--border-light);
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .mobile-sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.45);
+            z-index: 55;
+        }
+
+        .mobile-sidebar-backdrop.open {
+            display: block;
+        }
+
+        .table-scroll-wrap {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
         }
 
         /* Sidebar */
@@ -119,26 +152,6 @@
             background: var(--brand-soft);
             color: var(--brand-primary);
             text-transform: uppercase;
-        }
-
-        .tenant-selector {
-            margin-top: 12px;
-            padding: 8px 10px;
-            border-radius: 8px;
-            background: var(--bg-canvas);
-            border: 1px solid var(--border-light);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-size: 12.5px;
-            font-weight: 600;
-            color: var(--text-secondary);
-            cursor: pointer;
-            transition: border-color 0.15s ease;
-        }
-
-        .tenant-selector:hover {
-            border-color: var(--text-subtle);
         }
 
         .sidebar-nav {
@@ -873,22 +886,32 @@
         }
 
         .inspector-topbar {
-            height: 52px;
+            min-height: 52px;
             background: #FFFFFF;
             border-bottom: 1px solid var(--border-light);
-            padding: 0 18px;
+            padding: 8px 18px;
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
             flex-shrink: 0;
+        }
+
+        .inspector-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
         }
 
         .inspector-device-title {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             font-size: 14px;
             font-weight: 700;
+            flex-wrap: wrap;
         }
 
         /* Remote Control Switch */
@@ -1272,6 +1295,138 @@
         }
 
         /* ---------------------------------------------------- */
+        /* Mobile & Tablet Responsive Overrides                 */
+        /* ---------------------------------------------------- */
+        @media (max-width: 900px) {
+            .mobile-menu-btn {
+                display: inline-flex;
+            }
+            aside.saas-sidebar {
+                position: fixed;
+                left: 0;
+                top: 0;
+                bottom: 0;
+                transform: translateX(-100%);
+                transition: transform 0.2s ease;
+                z-index: 60;
+                box-shadow: var(--shadow-float);
+            }
+            aside.saas-sidebar.open {
+                transform: translateX(0);
+            }
+            header.saas-topbar {
+                padding: 0 12px;
+                gap: 10px;
+            }
+            .topbar-left {
+                flex: 1;
+                min-width: 0;
+                gap: 10px;
+            }
+            .breadcrumbs {
+                display: none;
+            }
+            .global-search {
+                width: 100%;
+                max-width: 320px;
+                min-width: 0;
+            }
+            .global-search .shortcut-badge {
+                display: none;
+            }
+            .viewport-content {
+                padding: 14px;
+            }
+            .modal-overlay {
+                padding: 0;
+            }
+            .inspector-window {
+                height: 100vh;
+                height: 100dvh;
+                border-radius: 0;
+                border: none;
+            }
+            .inspector-topbar {
+                padding: 10px 12px;
+            }
+            .inspector-body {
+                flex-direction: column;
+            }
+            .stream-viewport {
+                flex: none;
+                height: 40vh;
+                min-height: 210px;
+                border-right: none;
+                border-bottom: 1px solid #1E293B;
+            }
+            .terminal-panel {
+                flex: 1;
+                min-width: 0;
+                max-width: none;
+                width: 100%;
+                min-height: 0;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .fleet-stat-pill {
+                padding: 5px 10px;
+                font-size: 11.5px;
+                gap: 6px;
+                white-space: nowrap;
+            }
+            .view-header {
+                flex-wrap: wrap;
+                gap: 10px;
+                margin-bottom: 14px;
+            }
+            .pagination-container {
+                flex-wrap: wrap;
+                gap: 10px;
+                justify-content: center;
+                padding: 12px;
+            }
+            .admin-subnav {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: 10px;
+            }
+            .admin-subnav-btn {
+                white-space: nowrap;
+                flex-shrink: 0;
+                padding: 7px 12px;
+                font-size: 12.5px;
+            }
+            .admin-card-header {
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 14px;
+            }
+            .admin-table th, .admin-table td {
+                padding: 10px 12px;
+                white-space: nowrap;
+            }
+            .auth-card {
+                padding: 26px 20px;
+            }
+            .snippet-header-row {
+                flex-direction: column;
+                align-items: flex-start !important;
+                gap: 8px;
+            }
+            .snippet-copy-btn-wrap .code-snippet-box {
+                padding-right: 14px !important;
+            }
+            .snippet-copy-btn-wrap .btn-copy-floating {
+                position: static !important;
+                transform: none !important;
+                margin-top: 8px;
+                width: 100%;
+                justify-content: center;
+            }
+        }
+
+        /* ---------------------------------------------------- */
         /* Authentication Screen                                */
         /* ---------------------------------------------------- */
         #auth-overlay {
@@ -1486,9 +1641,10 @@
     <!-- SaaS Main Layout Root                                 -->
     <!-- ---------------------------------------------------- -->
     <div id="app-root">
+        <div id="mobile-sidebar-backdrop" class="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
 
         <!-- Left White Sidebar -->
-        <aside class="saas-sidebar">
+        <aside class="saas-sidebar" id="main-sidebar">
             <div>
                 <div class="sidebar-header">
                     <div class="brand-container">
@@ -1498,14 +1654,6 @@
                         <div class="brand-text">
                             <h1>FleetDeck</h1>
                         </div>
-                    </div>
-
-                    <div class="tenant-selector" title="Switch Workspace">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <i data-lucide="layers" style="width: 14px; height: 14px; color: #2563EB;"></i>
-                            <span>Production Fleet</span>
-                        </div>
-                        <i data-lucide="chevron-down" style="width: 14px; height: 14px;"></i>
                     </div>
                 </div>
 
@@ -1549,10 +1697,11 @@
             <!-- Topbar -->
             <header class="saas-topbar">
                 <div class="topbar-left">
+                    <button type="button" class="mobile-menu-btn" onclick="toggleMobileSidebar()" aria-label="Toggle Menu">
+                        <i data-lucide="menu" style="width: 18px; height: 18px;"></i>
+                    </button>
                     <div class="breadcrumbs">
                         <span>FleetDeck</span>
-                        <i data-lucide="chevron-right" style="width: 12px; height: 12px;"></i>
-                        <span>Production</span>
                         <i data-lucide="chevron-right" style="width: 12px; height: 12px;"></i>
                         <span class="current" id="breadcrumb-current">Machines & Fleet</span>
                     </div>
@@ -1671,19 +1820,21 @@
                                     Add Member
                                 </button>
                             </div>
-                            <table class="admin-table">
-                                <thead>
-                                    <tr>
-                                        <th>Name</th>
-                                        <th>Email</th>
-                                        <th>Role</th>
-                                        <th>Created</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="admin-users-table-body">
-                                </tbody>
-                            </table>
+                            <div class="table-scroll-wrap">
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Name</th>
+                                            <th>Email</th>
+                                            <th>Role</th>
+                                            <th>Created</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="admin-users-table-body">
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <!-- Sub-tab: Enrolled Devices & Fleet Inventory -->
@@ -1695,7 +1846,7 @@
                                         Manage persistent Windows machines, check offline/online heartbeats, and push zero-touch OTA updates.
                                     </div>
                                 </div>
-                                <div style="display: flex; align-items: center; gap: 8px;">
+                                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                     <button class="btn-icon-action primary" id="btn-ota-broadcast" onclick="broadcastOTAUpdate()" title="Push latest agent update to all connected Windows nodes without manual work" style="font-size: 12px; padding: 6px 12px;">
                                         <i data-lucide="upload-cloud" style="width: 14px; height: 14px;"></i>
                                         <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.4.0</span>)</span>
@@ -1706,22 +1857,24 @@
                                     </button>
                                 </div>
                             </div>
-                            <table class="admin-table">
-                                <thead>
-                                    <tr>
-                                        <th>Machine / Hostname</th>
-                                        <th>Device ID</th>
-                                        <th>Agent Version</th>
-                                        <th>Platform & RAM</th>
-                                        <th>Network IP</th>
-                                        <th>Status</th>
-                                        <th>Last Heartbeat</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="admin-devices-table-body">
-                                </tbody>
-                            </table>
+                            <div class="table-scroll-wrap">
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Machine / Hostname</th>
+                                            <th>Device ID</th>
+                                            <th>Agent Version</th>
+                                            <th>Platform & RAM</th>
+                                            <th>Network IP</th>
+                                            <th>Status</th>
+                                            <th>Last Heartbeat</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="admin-devices-table-body">
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <!-- Sub-tab 2: Tokens -->
@@ -1734,12 +1887,12 @@
                                 </button>
                             </div>
                             <div style="padding: 18px 20px; border-bottom: 1px solid var(--border-light); background: #FAFBFD;">
-                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                                <div class="snippet-header-row" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
                                     <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">
                                         Agent Deployment Snippet (PowerShell)
                                     </span>
                                     <!-- Network Target Switcher (LAN vs Remote WAN) -->
-                                    <div style="display: flex; align-items: center; gap: 6px;">
+                                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                         <span style="font-size: 11.5px; font-weight: 600; color: var(--text-muted);">Connection Target:</span>
                                         <div class="btn-group" id="snippet-network-group">
                                             <button type="button" class="btn-icon-action primary" id="btn-target-lan" onclick="setSnippetTarget('lan')">LAN Network</button>
@@ -1749,34 +1902,36 @@
                                 </div>
 
                                 <!-- Remote Domain/IP Custom Input (Revealed when 'remote' is selected) -->
-                                <div id="custom-remote-host-bar" style="display: none; margin-bottom: 10px; align-items: center; gap: 8px;">
+                                <div id="custom-remote-host-bar" style="display: none; margin-bottom: 10px; align-items: center; gap: 8px; flex-wrap: wrap;">
                                     <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Public IP / Domain:</span>
-                                    <input type="text" id="custom-remote-input" placeholder="e.g. hub.example.com:3030" value="" style="padding: 5px 10px; font-size: 12.5px; border-radius: 6px; border: 1px solid var(--border-light); width: 320px; outline: none;" oninput="updateSnippetDisplay()">
+                                    <input type="text" id="custom-remote-input" placeholder="e.g. hub.example.com:3030" value="" style="padding: 5px 10px; font-size: 12.5px; border-radius: 6px; border: 1px solid var(--border-light); width: 100%; max-width: 320px; outline: none;" oninput="updateSnippetDisplay()">
                                 </div>
 
-                                <div style="position: relative;">
+                                <div class="snippet-copy-btn-wrap" style="position: relative;">
                                     <div class="code-snippet-box" id="powershell-snippet-box" style="margin-top: 0; padding-right: 90px;">
                                         irm "<span id="snippet-proto-display">http</span>://<span id="hub-ip-display">127.0.0.1:3030</span>/install.ps1?token=<span id="active-token-display">fldk_live_default</span>" | iex
                                     </div>
-                                    <button type="button" class="btn-primary" id="btn-copy-snippet" onclick="copySnippetCommand()" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); padding: 5px 12px; font-size: 11.5px;">
+                                    <button type="button" class="btn-primary btn-copy-floating" id="btn-copy-snippet" onclick="copySnippetCommand()" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); padding: 5px 12px; font-size: 11.5px;">
                                         <i data-lucide="copy" style="width: 13px; height: 13px;"></i>
                                         <span id="copy-btn-text">Copy</span>
                                     </button>
                                 </div>
                             </div>
-                            <table class="admin-table">
-                                <thead>
-                                    <tr>
-                                        <th>Key Name</th>
-                                        <th>Token Secret</th>
-                                        <th>Created By</th>
-                                        <th>Uses</th>
-                                        <th>Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="admin-tokens-table-body">
-                                </tbody>
-                            </table>
+                            <div class="table-scroll-wrap">
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Key Name</th>
+                                            <th>Token Secret</th>
+                                            <th>Created By</th>
+                                            <th>Uses</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="admin-tokens-table-body">
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <!-- Sub-tab 3: Audit Log -->
@@ -1785,19 +1940,21 @@
                                 <h3>Security Audit Log</h3>
                                 <span style="font-size: 12px; color: var(--text-muted);">Real-time actor & command ledger</span>
                             </div>
-                            <table class="admin-table">
-                                <thead>
-                                    <tr>
-                                        <th>Timestamp</th>
-                                        <th>Actor</th>
-                                        <th>Event</th>
-                                        <th>Target</th>
-                                        <th>Details</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="admin-audit-table-body">
-                                </tbody>
-                            </table>
+                            <div class="table-scroll-wrap">
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Timestamp</th>
+                                            <th>Actor</th>
+                                            <th>Event</th>
+                                            <th>Target</th>
+                                            <th>Details</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="admin-audit-table-body">
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                     </div>
@@ -1820,7 +1977,7 @@
                     <span class="host-ip" id="modal-ip">192.168.1.104</span>
                 </div>
 
-                <div style="display: flex; align-items: center; gap: 8px;">
+                <div class="inspector-controls">
                     <!-- Live Machine Audio Stream Toggle & Visualizer -->
                     <div style="display: flex; align-items: center; gap: 6px; background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: 8px; padding: 3px 8px;">
                         <button class="btn-control-toggle" id="btn-audio-toggle" onclick="toggleAudio()" style="padding: 4px 8px; font-size: 11px; margin: 0;" title="Listen to Machine Audio">
@@ -2202,10 +2359,20 @@ Type any PowerShell command and press Enter...
             showAuthOverlay();
         }
 
+        function toggleMobileSidebar(forceState) {
+            const sidebar = document.getElementById('main-sidebar');
+            const backdrop = document.getElementById('mobile-sidebar-backdrop');
+            if (!sidebar || !backdrop) return;
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : !sidebar.classList.contains('open');
+            sidebar.classList.toggle('open', shouldOpen);
+            backdrop.classList.toggle('open', shouldOpen);
+        }
+
         // ----------------------------------------------------
         // View Navigation Switcher
         // ----------------------------------------------------
         function switchView(viewName) {
+            toggleMobileSidebar(false);
             currentView = viewName;
             document.getElementById('nav-fleet').classList.remove('active');
             document.getElementById('nav-admin').classList.remove('active');
