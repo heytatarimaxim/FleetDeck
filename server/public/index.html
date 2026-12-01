@@ -7357,7 +7357,7 @@
         }
 
         async function assignTicketTo(ticketId, userId) {
-            closeAllDropdowns();
+            document.querySelectorAll('.custom-dropdown.open').forEach(el => el.classList.remove('open'));
             try {
                 const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
                     method: 'PATCH',
