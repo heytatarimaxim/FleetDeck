@@ -741,7 +741,8 @@ def execute_script_job(command: str, timeout_sec: int = 30) -> dict:
         return {"ok": False, "exitCode": 1, "output": "[Empty script command]", "durationMs": 0}
     try:
         if platform.system() == "Windows":
-            encoded = base64.b64encode(cmd_text.encode("utf-16-le")).decode("ascii")
+            ps_script = "$ProgressPreference = 'SilentlyContinue'\n" + cmd_text
+            encoded = base64.b64encode(ps_script.encode("utf-16-le")).decode("ascii")
             args_list = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded]
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         else:
