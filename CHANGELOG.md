@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.10.0
+- Added script categories and `Single PC` device list targeting to `/scripts`, plus a new `Scripts` tab directly inside the Live Console modal.
+- Added a technician/admin Duty system (`Enter Duty` / `Leave Duty`, `POST /api/duty`, `/admin/team` duty toggle) that routes live Help Desk tickets and notification emails only to On-Duty staff.
+- Added Low Disk, High CPU, and High RAM telemetry threshold alerts (`agent.py` disk metrics + `/admin/alerts` config UI + built-in SMTP client) delivered only to On-Duty staff emails (excluding offline events).
+
 ## v2.9.0
 - Added saved PowerShell playbook library and persistent run history (`server/scripts.json`, `server/script_runs.json`, `/scripts` view, `/api/scripts*`).
 - Added bulk fleet execution targeting devices by tag, manual selection, or all online endpoints with non-blocking `-EncodedCommand` workers (`script_run` -> `script_result`) and live streaming output cards.

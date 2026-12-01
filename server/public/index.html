@@ -1448,12 +1448,231 @@
             display: inline-block;
         }
 
-        #terminal-chat-view, #terminal-notes-view {
+        #terminal-chat-view, #terminal-notes-view, #terminal-scripts-view {
             display: none;
             flex: 1;
             min-height: 0;
             flex-direction: column;
             background: #0B0F19;
+        }
+
+        .console-scripts-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-height: 0;
+        }
+
+        .console-scripts-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .console-scripts-body .custom-dropdown {
+            flex: 1 1 130px;
+            min-width: 0;
+        }
+
+        .console-scripts-body .dropdown-trigger {
+            width: 100%;
+            justify-content: space-between;
+            background: #111827;
+            border-color: #334155;
+            color: #E2E8F0;
+            padding: 5px 9px;
+            font-size: 11.5px;
+        }
+
+        .console-scripts-body .dropdown-trigger span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .console-scripts-body .dropdown-menu {
+            left: 0;
+            right: auto;
+            min-width: 100%;
+            max-width: 290px;
+            background: #111827;
+            border-color: #334155;
+            color: #E2E8F0;
+            z-index: 250;
+        }
+
+        .console-scripts-body .dropdown-item {
+            color: #CBD5E1;
+            font-size: 12px;
+        }
+
+        .console-scripts-body .dropdown-item:hover {
+            background: #1E293B;
+            color: #FFFFFF;
+        }
+
+        .console-scripts-body .dropdown-item.selected {
+            background: #1D4ED8;
+            color: #FFFFFF;
+        }
+
+        .console-script-cmd {
+            width: 100%;
+            min-height: 82px;
+            max-height: 140px;
+            resize: vertical;
+            background: #070B13;
+            color: #F8FAFC;
+            border: 1px solid #334155;
+            border-radius: 7px;
+            padding: 8px 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11.5px;
+            line-height: 1.45;
+            outline: none;
+        }
+
+        .console-script-cmd:focus {
+            border-color: #38BDF8;
+        }
+
+        .console-script-out-box {
+            background: #070B13;
+            border: 1px solid #1E293B;
+            border-radius: 7px;
+            padding: 8px 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11.5px;
+            line-height: 1.45;
+            color: #CBD5E1;
+            white-space: pre-wrap;
+            word-break: break-word;
+            overflow-y: auto;
+            min-height: 70px;
+            max-height: 170px;
+        }
+
+        .duty-toggle-btn {
+            width: 100%;
+            margin-top: 8px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border-light);
+            background: #FFFFFF;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .duty-toggle-btn:hover {
+            background: #F8FAFC;
+            border-color: #CBD5E1;
+        }
+
+        .duty-toggle-btn.on-duty {
+            background: #ECFDF5;
+            border-color: #A7F3D0;
+            color: #047857;
+        }
+
+        .duty-toggle-btn.off-duty {
+            background: #F1F5F9;
+            border-color: #CBD5E1;
+            color: #475569;
+        }
+
+        .duty-pill-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .duty-toggle-btn.on-duty .duty-pill-dot { background: #10B981; }
+        .duty-toggle-btn.off-duty .duty-pill-dot { background: #94A3B8; }
+
+        .script-cat-pill {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: #EEF2FF;
+            color: #4338CA;
+            white-space: nowrap;
+        }
+
+        .script-single-pc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            width: 100%;
+            max-height: 210px;
+            overflow-y: auto;
+        }
+
+        .script-single-pc-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 10px;
+            background: #FFFFFF;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            cursor: pointer;
+            text-align: left;
+            font-family: inherit;
+            transition: all 0.14s ease;
+        }
+
+        .script-single-pc-row:hover {
+            background: #F8FAFC;
+            border-color: #CBD5E1;
+        }
+
+        .script-single-pc-row.selected {
+            background: #EFF6FF;
+            border-color: var(--brand-primary);
+            box-shadow: inset 3px 0 0 var(--brand-primary);
+        }
+
+        #health-alert-toast-stack {
+            position: fixed;
+            top: 64px;
+            right: 16px;
+            z-index: 260;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 340px;
+            width: calc(100vw - 32px);
+            pointer-events: none;
+        }
+
+        .health-alert-toast {
+            pointer-events: auto;
+            background: #FFFFFF;
+            border: 1px solid #FECACA;
+            border-left: 4px solid #DC2626;
+            border-radius: 10px;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+            padding: 10px 12px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: 12.5px;
         }
 
         .support-chat-list {
@@ -2107,6 +2326,7 @@
             background: #111827;
             border-bottom: 1px solid #1F2937;
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
             gap: 6px;
@@ -2794,7 +3014,8 @@
     <!-- SaaS Main Layout Root                                 -->
     <!-- ---------------------------------------------------- -->
     <div id="app-root">
-        <div id="mobile-sidebar-backdrop" class="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
+        <div id="health-alert-toast-stack"></div>
+    <div id="mobile-sidebar-backdrop" class="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
 
         <!-- Left White Sidebar -->
         <aside class="saas-sidebar" id="main-sidebar">
@@ -2849,6 +3070,10 @@
                             <i data-lucide="shield"></i>
                             <span>Audit Log</span>
                         </a>
+                        <a class="nav-sublink" id="subnav-admin-alerts" onclick="switchView('admin'); switchAdminTab('alerts');">
+                            <i data-lucide="bell-ring"></i>
+                            <span>Health Alerts</span>
+                        </a>
                     </div>
                 </nav>
             </div>
@@ -2868,6 +3093,13 @@
                         <i data-lucide="log-out" style="width: 16px; height: 16px;"></i>
                     </button>
                 </div>
+                <button type="button" class="duty-toggle-btn on-duty" id="sidebar-duty-btn" onclick="toggleMyDuty()" title="Switch Duty Status">
+                    <span style="display:inline-flex; align-items:center; gap:7px;">
+                        <span class="duty-pill-dot"></span>
+                        <span id="sidebar-duty-label">On Duty</span>
+                    </span>
+                    <span id="sidebar-duty-action" style="font-size:11px; opacity:0.8;">Leave Duty</span>
+                </button>
             </div>
         </aside>
 
@@ -2975,6 +3207,13 @@
                         </div>
                     </div>
 
+                    <div id="tickets-offduty-banner" style="display:none; margin-bottom:14px; padding:12px 14px; border-radius:10px; background:#F8FAFC; border:1px solid var(--border-light); align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                        <div style="font-size:13px; color:var(--text-secondary);">
+                            <strong>Off Duty Mode:</strong> Incoming Help Desk tickets and email alerts are paused until you enter duty.
+                        </div>
+                        <button type="button" class="btn-primary" onclick="toggleMyDuty(true)">Enter Duty</button>
+                    </div>
+
                     <div class="tickets-layout">
                         <div class="tickets-list-card">
                             <div class="admin-card-header" style="padding: 12px 14px;">
@@ -3009,10 +3248,22 @@
                     </div>
 
                     <div class="scripts-layout">
-                        <div class="scripts-library-card">
-                            <div class="admin-card-header" style="padding: 12px 14px;">
-                                <h3 style="font-size: 14px;">Saved Playbooks</h3>
-                                <span id="scripts-library-count" style="font-size: 11.5px; color: var(--text-muted);">0 saved</span>
+                        <div class="scripts-library-card" style="overflow: visible;">
+                            <div class="admin-card-header" style="padding: 12px 14px; flex-wrap: wrap; gap: 8px;">
+                                <div style="display:flex; align-items:center; justify-content:space-between; width:100%; gap:8px;">
+                                    <h3 style="font-size: 14px;">Saved Playbooks</h3>
+                                    <span id="scripts-library-count" style="font-size: 11.5px; color: var(--text-muted);">0 saved</span>
+                                </div>
+                                <div class="custom-dropdown" id="script-cat-filter-dropdown" style="width:100%;">
+                                    <button type="button" class="dropdown-trigger" onclick="toggleDropdown('script-cat-filter-dropdown')" style="width:100%; justify-content:space-between; padding:5px 10px;">
+                                        <span style="display:inline-flex; align-items:center; gap:6px;">
+                                            <i data-lucide="folder" style="width: 13px; height: 13px; color: var(--text-muted);"></i>
+                                            <span id="script-cat-filter-label">All Categories</span>
+                                        </span>
+                                        <i data-lucide="chevron-down" style="width: 13px; height: 13px;"></i>
+                                    </button>
+                                    <div class="dropdown-menu" id="script-cat-filter-dropdown-menu" style="left:0; right:0; width:100%;"></div>
+                                </div>
                             </div>
                             <div id="scripts-library-list"></div>
                         </div>
@@ -3046,10 +3297,28 @@
                                 </div>
 
                                 <div class="script-editor-body">
-                                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;">
+                                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px;">
                                         <div class="meta-field-group" style="margin:0;">
                                             <label>Script Name</label>
                                             <input type="text" id="script-name-input" class="meta-input" placeholder="e.g. Flush DNS & Renew IP" maxlength="80">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Category</label>
+                                            <div style="display:flex; gap:6px; align-items:center;">
+                                                <input type="text" id="script-category-input" class="meta-input" placeholder="e.g. Networking" value="General" maxlength="40" style="flex:1; min-width:0;">
+                                                <div class="custom-dropdown" id="script-editor-cat-dropdown">
+                                                    <button type="button" class="dropdown-trigger" onclick="toggleDropdown('script-editor-cat-dropdown')" style="padding:7px 9px;" title="Pick preset category">
+                                                        <i data-lucide="chevron-down" style="width:13px; height:13px;"></i>
+                                                    </button>
+                                                    <div class="dropdown-menu" id="script-editor-cat-dropdown-menu" style="min-width:165px;">
+                                                        <div class="dropdown-item" onclick="setEditorScriptCategory('General', event)"><span>General</span></div>
+                                                        <div class="dropdown-item" onclick="setEditorScriptCategory('Networking', event)"><span>Networking</span></div>
+                                                        <div class="dropdown-item" onclick="setEditorScriptCategory('Printers', event)"><span>Printers</span></div>
+                                                        <div class="dropdown-item" onclick="setEditorScriptCategory('System & Cleanup', event)"><span>System & Cleanup</span></div>
+                                                        <div class="dropdown-item" onclick="setEditorScriptCategory('Diagnostics', event)"><span>Diagnostics</span></div>
+                                                    </div>
+                                                </div>
+                                            </div>
                                         </div>
                                         <div class="meta-field-group" style="margin:0;">
                                             <label>Description</label>
@@ -3072,6 +3341,7 @@
                                                 </button>
                                                 <div class="dropdown-menu" id="script-target-mode-dropdown-menu" style="min-width: 175px;">
                                                     <div class="dropdown-item selected" onclick="selectScriptTargetMode('tag', 'Target: By Tag', event)"><span>By Device Tag</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                                    <div class="dropdown-item" onclick="selectScriptTargetMode('single', 'Target: Single PC', event)"><span>Single PC</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
                                                     <div class="dropdown-item" onclick="selectScriptTargetMode('all', 'Target: All Online', event)"><span>All Online PCs</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
                                                     <div class="dropdown-item" onclick="selectScriptTargetMode('selected', 'Target: Pick PCs', event)"><span>Pick Specific PCs</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
                                                 </div>
@@ -3091,9 +3361,10 @@
 
                                         <button type="button" class="btn-primary script-run-btn-mobile" id="btn-run-bulk-script" onclick="runBulkScript()">
                                             <i data-lucide="play" style="width: 14px; height: 14px;"></i>
-                                            <span>Run Across Targets</span>
+                                            <span>Run Script</span>
                                         </button>
 
+                                        <div id="script-single-pc-list" class="script-single-pc-list" style="display:none;"></div>
                                         <div id="script-device-picker" class="script-device-pills" style="display:none;"></div>
                                     </div>
 
@@ -3164,6 +3435,7 @@
                                             <th>Name</th>
                                             <th>Email</th>
                                             <th>Role</th>
+                                            <th>Duty</th>
                                             <th>Created</th>
                                             <th>Action</th>
                                         </tr>
@@ -3295,6 +3567,117 @@
                             <div class="pagination-container" id="audit-pagination-bar" style="margin-top: 0; border: none; border-top: 1px solid var(--border-light); border-radius: 0; box-shadow: none;">
                                 <div class="pagination-info" id="audit-pagination-info">Showing 0 of 0 events</div>
                                 <div class="pagination-actions" id="audit-pagination-buttons"></div>
+                            </div>
+                        </div>
+
+                        <!-- Sub-tab 4: Health Alerts (Disk, CPU, RAM) & SMTP -->
+                        <div id="admin-tab-alerts" class="admin-data-card" style="display: none; overflow: visible;">
+                            <div class="admin-card-header" style="flex-wrap:wrap; gap:10px;">
+                                <div>
+                                    <h3>Telemetry Health Alerts &amp; On-Duty Emailing</h3>
+                                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
+                                        Monitors active machines for Low Disk, High CPU, and High RAM usage (offline machines do not trigger alerts). Delivered only to On-Duty technicians.
+                                    </div>
+                                </div>
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <button type="button" class="btn-secondary" onclick="sendTestAlertEmail()">
+                                        <i data-lucide="mail" style="width: 13px; height: 13px;"></i>
+                                        <span>Send Test Email</span>
+                                    </button>
+                                    <button type="button" class="btn-primary" onclick="saveAdminAlertsConfig()">
+                                        <i data-lucide="save" style="width: 13px; height: 13px;"></i>
+                                        <span>Save Settings</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid var(--border-light);">
+                                <div style="display:flex; flex-wrap:wrap; gap:18px; align-items:center;">
+                                    <label class="fd-switch" style="font-size:13px; font-weight:600; color:var(--text-primary);">
+                                        <input type="checkbox" id="alerts-enabled-toggle" checked>
+                                        <span class="fd-switch-track"></span>
+                                        <span>Enable Telemetry Health Alerts</span>
+                                    </label>
+                                    <label class="fd-switch" style="font-size:13px; font-weight:600; color:var(--text-primary);">
+                                        <input type="checkbox" id="alerts-ticket-email-toggle" checked>
+                                        <span class="fd-switch-track"></span>
+                                        <span>Email On-Duty Techs on New Help Desk Tickets</span>
+                                    </label>
+                                </div>
+
+                                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;">
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>Low Disk Usage (%)</label>
+                                        <input type="number" id="alert-disk-thresh" class="meta-input" min="50" max="99" value="90">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>High CPU Usage (%)</label>
+                                        <input type="number" id="alert-cpu-thresh" class="meta-input" min="50" max="99" value="90">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>High RAM Usage (%)</label>
+                                        <input type="number" id="alert-ram-thresh" class="meta-input" min="50" max="99" value="90">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>CPU/RAM Samples</label>
+                                        <input type="number" id="alert-sustained-samples" class="meta-input" min="1" max="20" value="3">
+                                    </div>
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>Cooldown (min)</label>
+                                        <input type="number" id="alert-cooldown-mins" class="meta-input" min="1" max="1440" value="15">
+                                    </div>
+                                </div>
+
+                                <div style="padding-top:8px; border-top:1px solid #F1F5F9;">
+                                    <div style="font-size:12.5px; font-weight:700; color:var(--text-primary); margin-bottom:8px;">SMTP Email Server</div>
+                                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px;">
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>SMTP Host</label>
+                                            <input type="text" id="smtp-host-input" class="meta-input" placeholder="e.g. smtp.gmail.com">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Port</label>
+                                            <input type="number" id="smtp-port-input" class="meta-input" placeholder="587" value="587">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Username</label>
+                                            <input type="text" id="smtp-user-input" class="meta-input" placeholder="alerts@company.com">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Password / App Password</label>
+                                            <input type="password" id="smtp-pass-input" class="meta-input" placeholder="Leave blank to keep existing">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>From Address</label>
+                                            <input type="text" id="smtp-from-input" class="meta-input" placeholder="alerts@company.com">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0; justify-content:flex-end;">
+                                            <label class="fd-switch" style="font-size:12.5px; font-weight:600; color:var(--text-secondary); padding: 8px 0;">
+                                                <input type="checkbox" id="smtp-secure-toggle">
+                                                <span class="fd-switch-track"></span>
+                                                <span>Implicit TLS (Port 465)</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div id="alerts-onduty-summary" style="font-size:12px; color:var(--text-secondary);"></div>
+                                <div id="alerts-config-banner" style="display:none; font-size:12.5px; font-weight:600; padding:8px 12px; border-radius:8px;"></div>
+                            </div>
+
+                            <div class="table-scroll-wrap">
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Time</th>
+                                            <th>Device</th>
+                                            <th>Metric</th>
+                                            <th>Details</th>
+                                            <th>Email Delivery</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="admin-alerts-table-body"></tbody>
+                                </table>
                             </div>
                         </div>
 
@@ -3445,6 +3828,7 @@
                     <div class="terminal-panel-header">
                         <div class="console-tabs">
                             <button type="button" class="console-tab-btn active" id="tab-console-shell" onclick="switchConsoleTab('shell')">Shell</button>
+                            <button type="button" class="console-tab-btn" id="tab-console-scripts" onclick="switchConsoleTab('scripts')">Scripts</button>
                             <button type="button" class="console-tab-btn" id="tab-console-chat" onclick="switchConsoleTab('chat')">
                                 Chat<span class="chat-unread-dot" id="tab-chat-dot"></span>
                             </button>
@@ -3491,6 +3875,42 @@
                                 <button type="button" class="btn-secondary" style="background:#1E293B; color:#E2E8F0; border-color:#334155;" onclick="openDeviceMetaModal(activeInspectorId)">Edit Tags</button>
                             </div>
                             <div id="inline-meta-status" style="font-size: 11px; color: #38BDF8; min-height: 15px;"></div>
+                        </div>
+                    </div>
+
+                    <div id="terminal-scripts-view">
+                        <div class="console-scripts-body">
+                            <div class="console-scripts-toolbar">
+                                <div class="custom-dropdown" id="console-script-cat-dropdown">
+                                    <button type="button" class="dropdown-trigger" onclick="toggleDropdown('console-script-cat-dropdown')">
+                                        <span id="console-script-cat-label">All Categories</span>
+                                        <i data-lucide="chevron-down" style="width:12px;height:12px;"></i>
+                                    </button>
+                                    <div class="dropdown-menu" id="console-script-cat-dropdown-menu"></div>
+                                </div>
+                                <div class="custom-dropdown" id="console-script-pick-dropdown">
+                                    <button type="button" class="dropdown-trigger" onclick="toggleDropdown('console-script-pick-dropdown')">
+                                        <span id="console-script-pick-label">Pick Playbook...</span>
+                                        <i data-lucide="chevron-down" style="width:12px;height:12px;"></i>
+                                    </button>
+                                    <div class="dropdown-menu" id="console-script-pick-dropdown-menu"></div>
+                                </div>
+                            </div>
+
+                            <textarea id="console-script-cmd" class="console-script-cmd" placeholder="Select a saved playbook above or write PowerShell commands for this PC..."></textarea>
+
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                                <span id="console-script-status" style="font-size:11px; color:#94A3B8;">Ready</span>
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    <button type="button" class="btn-icon-action" style="padding:4px 9px; font-size:11px;" onclick="switchView('scripts'); closeInspector();">Manage</button>
+                                    <button type="button" class="btn-primary" id="btn-console-run-script" style="padding:5px 12px; font-size:11.5px;" onclick="runConsoleScript()">
+                                        <i data-lucide="play" style="width:12px;height:12px;"></i>
+                                        <span>Run on PC</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <pre id="console-script-out" class="console-script-out-box">Select a playbook and click Run on PC to execute without interrupting the Shell tab.</pre>
                         </div>
                     </div>
                 </div>
@@ -3803,6 +4223,7 @@
             }
 
             hideAuthOverlay();
+            updateDutyUI();
             initWebSocket();
             loadTickets();
             applyRouteFromLocation(true);
@@ -3847,6 +4268,7 @@
             if (p === '/admin/devices') return { view: 'admin', tab: 'devices' };
             if (p === '/admin/keys') return { view: 'admin', tab: 'tokens' };
             if (p === '/admin/audit') return { view: 'admin', tab: 'audit' };
+            if (p === '/admin/alerts') return { view: 'admin', tab: 'alerts' };
             if (p === '/admin' || p === '/admin/team') return { view: 'admin', tab: 'users' };
             return { view: 'fleet', tab: null };
         }
@@ -3859,7 +4281,8 @@
                     users: '/admin/team',
                     devices: '/admin/devices',
                     tokens: '/admin/keys',
-                    audit: '/admin/audit'
+                    audit: '/admin/audit',
+                    alerts: '/admin/alerts'
                 };
                 return map[tabName] || '/admin/team';
             }
@@ -3958,13 +4381,15 @@
                 users: 'Team & Technicians',
                 devices: 'Devices Inventory',
                 tokens: 'Agent Enrollment Keys',
-                audit: 'Security Audit Log'
+                audit: 'Security Audit Log',
+                alerts: 'Health Alerts & SMTP'
             };
 
             document.getElementById('admin-tab-users').style.display = 'none';
             document.getElementById('admin-tab-devices').style.display = 'none';
             document.getElementById('admin-tab-tokens').style.display = 'none';
             document.getElementById('admin-tab-audit').style.display = 'none';
+            document.getElementById('admin-tab-alerts').style.display = 'none';
 
             document.querySelectorAll('#admin-sidebar-submenu .nav-sublink').forEach(el => el.classList.remove('active'));
 
@@ -3982,6 +4407,10 @@
                 document.getElementById('admin-tab-audit').style.display = 'block';
                 document.getElementById('subnav-admin-audit')?.classList.add('active');
                 loadAdminData();
+            } else if (tabName === 'alerts') {
+                document.getElementById('admin-tab-alerts').style.display = 'block';
+                document.getElementById('subnav-admin-alerts')?.classList.add('active');
+                loadAdminAlertsConfig();
             }
 
             if (currentView === 'admin') {
@@ -4111,6 +4540,7 @@
                 const tr = document.createElement('tr');
                 const isCurrent = currentUser.id === u.id;
                 const safeId = escapeHtml(u.id);
+                const isOn = u.onDuty !== false;
                 tr.innerHTML = `
                     <td style="font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
                         <span style="width: 26px; height: 26px; border-radius: 6px; background: ${u.role === 'admin' ? '#1E293B' : '#4F46E5'}; color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;">${escapeHtml(u.avatar)}</span>
@@ -4118,6 +4548,11 @@
                     </td>
                     <td>${escapeHtml(u.email)}</td>
                     <td><span class="badge-enterprise" style="${u.role === 'admin' ? '' : 'background: #EDE9FE; color: #6D28D9;'}">${escapeHtml((u.role || '').toUpperCase())}</span></td>
+                    <td>
+                        <button type="button" class="btn-icon-action" onclick="toggleMemberDuty('${safeId}', ${!isOn})" style="padding:3px 9px; font-size:11px; border-radius:999px; background:${isOn ? '#ECFDF5' : '#F1F5F9'}; color:${isOn ? '#047857' : '#475569'}; border-color:${isOn ? '#A7F3D0' : '#CBD5E1'}; font-weight:600;">
+                            ${isOn ? 'On Duty' : 'Off Duty'}
+                        </button>
+                    </td>
                     <td>${escapeHtml(new Date(u.createdAt).toLocaleDateString())}</td>
                     <td>
                         ${isCurrent ? '<span style="color: var(--text-subtle); font-size: 11px;">Active</span>' : `<button class="btn-icon-action danger" onclick="deleteUser('${safeId}')" style="padding: 4px 8px;"><i data-lucide="trash-2" style="width: 13px; height: 13px;"></i></button>`}
@@ -4179,7 +4614,7 @@
             }
         }
 
-        let latestServerAgentVersion = '2.9.0';
+        let latestServerAgentVersion = '2.10.0';
         let selectedTagFilter = 'all';
         let editingMetaDeviceId = null;
         let draftMetaTags = [];
@@ -4195,7 +4630,13 @@
         let scriptTimeoutSec = 30;
         let scriptTargetMode = 'tag';
         let selectedScriptTag = '';
+        let selectedScriptCategoryFilter = 'all';
+        let selectedSingleDeviceId = '';
         const selectedScriptDeviceIds = new Set();
+        let consoleScriptCategoryFilter = 'all';
+        let consoleSelectedScriptId = null;
+        let consoleActiveRunId = null;
+        let healthAlertsList = [];
 
         async function loadAdminDevices() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
@@ -4604,6 +5045,25 @@
                             else scriptRuns.unshift(msg.run);
                             if (!selectedScriptRunId) selectedScriptRunId = msg.run.id;
                             if (currentView === 'scripts') renderScriptRunResults();
+                            if (activeInspectorId && msg.run.results && msg.run.results[activeInspectorId]) {
+                                consoleActiveRunId = msg.run.id;
+                                renderConsoleScriptOutput();
+                            }
+                        }
+                    } else if (msg.type === 'duty_update') {
+                        if (msg.user && currentUser && msg.user.id === currentUser.id) {
+                            currentUser = msg.user;
+                            updateDutyUI();
+                            loadTickets();
+                        }
+                        if (currentView === 'admin' && currentUser && currentUser.role === 'admin') {
+                            loadAdminData();
+                        }
+                    } else if (msg.type === 'health_alert') {
+                        if (msg.alert && currentUser && currentUser.onDuty !== false) {
+                            healthAlertsList = [msg.alert, ...healthAlertsList.filter(a => a.id !== msg.alert.id)].slice(0, 100);
+                            showHealthAlertToast(msg.alert);
+                            if (currentView === 'admin' && activeAdminTab === 'alerts') renderAdminAlertsTable(healthAlertsList);
                         }
                     } else if (msg.type === 'webrtc_answer' && peerConnection) {
                         peerConnection.setRemoteDescription(new RTCSessionDescription({
@@ -6333,6 +6793,7 @@
             const shellEl = document.getElementById('terminal-xterm-container');
             const chatEl = document.getElementById('terminal-chat-view');
             const notesEl = document.getElementById('terminal-notes-view');
+            const scriptsEl = document.getElementById('terminal-scripts-view');
             const quickEl = document.getElementById('shell-quick-actions');
 
             document.querySelectorAll('.console-tab-btn').forEach(b => b.classList.remove('active'));
@@ -6342,12 +6803,15 @@
             if (quickEl) quickEl.style.display = tabName === 'shell' ? 'flex' : 'none';
             if (chatEl) chatEl.style.display = tabName === 'chat' ? 'flex' : 'none';
             if (notesEl) notesEl.style.display = tabName === 'notes' ? 'flex' : 'none';
+            if (scriptsEl) scriptsEl.style.display = tabName === 'scripts' ? 'flex' : 'none';
 
             if (tabName === 'chat') {
                 document.getElementById('tab-chat-dot')?.classList.remove('show');
                 document.getElementById('topbar-chat-dot')?.classList.remove('show');
                 renderSupportChat();
                 setTimeout(() => document.getElementById('support-chat-input')?.focus(), 40);
+            } else if (tabName === 'scripts') {
+                loadConsoleScripts();
             } else if (tabName === 'shell') {
                 setTimeout(fitAndResizePty, 40);
             }
@@ -6412,6 +6876,8 @@
                 demoRenderTimer = setInterval(renderInspectorFrame, 1000);
             }
             initTerminal(deviceId);
+            consoleActiveRunId = null;
+            renderConsoleScriptOutput();
             switchConsoleTab('shell');
             if (ws && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ type: 'support_history', targetId: deviceId }));
@@ -6493,6 +6959,10 @@
                 if (res.ok) {
                     const data = await res.json();
                     helpTickets = Array.isArray(data.tickets) ? data.tickets : [];
+                    if (currentUser && typeof data.offDuty === 'boolean') {
+                        currentUser.onDuty = !data.offDuty;
+                        updateDutyUI();
+                    }
                     if (!selectedTicketId && helpTickets.length > 0) {
                         selectedTicketId = helpTickets[0].id;
                     }
@@ -6503,7 +6973,8 @@
         }
 
         function updateTicketBadgeCount() {
-            const openCount = helpTickets.filter(t => t.status === 'open').length;
+            const isOff = Boolean(currentUser && currentUser.onDuty === false);
+            const openCount = isOff ? 0 : helpTickets.filter(t => t.status === 'open').length;
             const badge = document.getElementById('sidebar-tickets-count');
             if (badge) {
                 badge.textContent = String(openCount);
@@ -6529,7 +7000,19 @@
         function renderTicketsView() {
             const listEl = document.getElementById('tickets-list-body');
             const countEl = document.getElementById('tickets-queue-count');
+            const offBanner = document.getElementById('tickets-offduty-banner');
             if (!listEl) return;
+
+            const isOffDuty = Boolean(currentUser && currentUser.onDuty === false);
+            if (offBanner) offBanner.style.display = isOffDuty ? 'flex' : 'none';
+
+            if (isOffDuty) {
+                if (countEl) countEl.textContent = 'Off duty';
+                listEl.innerHTML = '<div style="padding:28px 16px; text-align:center; color:var(--text-muted); font-size:12.5px;">You are currently <strong>Off Duty</strong>. Enter duty to view incoming tickets and receive email alerts.</div>';
+                selectedTicketId = null;
+                renderActiveTicketDetail();
+                return;
+            }
 
             const filtered = ticketStatusFilter === 'all'
                 ? helpTickets
@@ -6767,6 +7250,7 @@
         function startNewScriptDraft() {
             selectedScriptId = null;
             document.getElementById('script-name-input').value = '';
+            document.getElementById('script-category-input').value = 'General';
             document.getElementById('script-desc-input').value = '';
             document.getElementById('script-command-input').value = '';
             setScriptTimeoutDropdown(30);
@@ -6776,11 +7260,44 @@
             document.getElementById('script-name-input').focus();
         }
 
+        function setEditorScriptCategory(catName) {
+            const el = document.getElementById('script-category-input');
+            if (el) el.value = catName || 'General';
+            document.getElementById('script-editor-cat-dropdown-menu')?.classList.remove('open');
+        }
+
+        function selectScriptCategoryFilter(catName, ev) {
+            selectedScriptCategoryFilter = catName || 'all';
+            document.getElementById('script-cat-filter-label').textContent = selectedScriptCategoryFilter === 'all' ? 'All Categories' : selectedScriptCategoryFilter;
+            document.getElementById('script-cat-filter-dropdown-menu')?.classList.remove('open');
+            renderScriptsLibrary();
+        }
+
+        function renderScriptCategoryFilterMenu() {
+            const menu = document.getElementById('script-cat-filter-dropdown-menu');
+            const lbl = document.getElementById('script-cat-filter-label');
+            if (!menu) return;
+            const cats = Array.from(new Set(scriptPlaybooks.map(s => (s.category || 'General').trim() || 'General'))).sort();
+            if (selectedScriptCategoryFilter !== 'all' && !cats.includes(selectedScriptCategoryFilter)) {
+                selectedScriptCategoryFilter = 'all';
+            }
+            if (lbl) lbl.textContent = selectedScriptCategoryFilter === 'all' ? 'All Categories' : selectedScriptCategoryFilter;
+            const items = [{ key: 'all', label: `All Categories (${scriptPlaybooks.length})` }].concat(
+                cats.map(c => ({ key: c, label: `${c} (${scriptPlaybooks.filter(s => (s.category || 'General') === c).length})` }))
+            );
+            menu.innerHTML = items.map(it => {
+                const isSel = selectedScriptCategoryFilter === it.key;
+                const arg = escapeHtml(it.key).replace(/'/g, '&#39;');
+                return `<div class="dropdown-item ${isSel ? 'selected' : ''}" onclick="selectScriptCategoryFilter('${arg}', event)"><span>${escapeHtml(it.label)}</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+            }).join('');
+        }
+
         function selectScriptPlaybook(scriptId) {
             const s = scriptPlaybooks.find(item => item.id === scriptId);
             if (!s) return;
             selectedScriptId = s.id;
             document.getElementById('script-name-input').value = s.name || '';
+            document.getElementById('script-category-input').value = s.category || 'General';
             document.getElementById('script-desc-input').value = s.description || '';
             document.getElementById('script-command-input').value = s.command || '';
             setScriptTimeoutDropdown(s.timeoutSec || 30);
@@ -6793,22 +7310,31 @@
             const countEl = document.getElementById('scripts-library-count');
             if (!listEl) return;
 
-            if (countEl) countEl.textContent = `${scriptPlaybooks.length} saved`;
-            if (scriptPlaybooks.length === 0) {
-                listEl.innerHTML = '<div style="padding:26px 16px; text-align:center; color:var(--text-muted); font-size:12.5px;">No saved playbooks yet. Write one in the editor and click <strong>Save Playbook</strong>.</div>';
+            renderScriptCategoryFilterMenu();
+            const visible = selectedScriptCategoryFilter === 'all'
+                ? scriptPlaybooks
+                : scriptPlaybooks.filter(s => (s.category || 'General') === selectedScriptCategoryFilter);
+
+            if (countEl) countEl.textContent = `${visible.length} shown`;
+            if (visible.length === 0) {
+                listEl.innerHTML = '<div style="padding:26px 16px; text-align:center; color:var(--text-muted); font-size:12.5px;">No playbooks in this category yet. Write one in the editor and click <strong>Save Playbook</strong>.</div>';
                 return;
             }
 
-            listEl.innerHTML = scriptPlaybooks.map(s => {
+            listEl.innerHTML = visible.map(s => {
                 const activeCls = s.id === selectedScriptId ? 'active' : '';
                 const safeId = escapeHtml(s.id);
+                const cat = escapeHtml(s.category || 'General');
                 return `
                     <div class="script-item ${activeCls}" onclick="selectScriptPlaybook('${safeId}')">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                             <span style="font-size:13px; font-weight:700; color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.name)}</span>
                             <button type="button" class="btn-icon-action power-action" title="Delete Playbook" onclick="event.stopPropagation(); deleteScriptPlaybook('${safeId}')" style="padding:3px 6px;"><i data-lucide="trash-2" style="width:12px;height:12px;"></i></button>
                         </div>
-                        <div style="font-size:11.5px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.description || s.command)}</div>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <span class="script-cat-pill">${cat}</span>
+                            <span style="font-size:11.5px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.description || s.command)}</span>
+                        </div>
                     </div>
                 `;
             }).join('');
@@ -6817,6 +7343,7 @@
 
         async function saveCurrentScript() {
             const name = (document.getElementById('script-name-input').value || '').trim();
+            const category = (document.getElementById('script-category-input').value || 'General').trim() || 'General';
             const description = (document.getElementById('script-desc-input').value || '').trim();
             const command = (document.getElementById('script-command-input').value || '').trim();
             if (!name || !command) {
@@ -6829,7 +7356,7 @@
                 const res = await fetch(url, {
                     method: isUpdate ? 'PUT' : 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
-                    body: JSON.stringify({ name, description, command, timeoutSec: scriptTimeoutSec })
+                    body: JSON.stringify({ name, category, description, command, timeoutSec: scriptTimeoutSec })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
@@ -6843,6 +7370,7 @@
                     selectedScriptId = data.script.id;
                     document.getElementById('script-save-btn-label').textContent = 'Update Playbook';
                     renderScriptsLibrary();
+                    if (activeInspectorId) renderConsoleScriptPickers();
                     showScriptStatusBanner(isUpdate ? 'Playbook updated.' : 'Playbook saved.');
                 }
             } catch (e) {
@@ -6890,10 +7418,16 @@
             renderScriptTargets();
         }
 
+        function selectSingleScriptDevice(deviceId) {
+            selectedSingleDeviceId = deviceId;
+            renderScriptTargets();
+        }
+
         function renderScriptTargets() {
             const tagDropdown = document.getElementById('script-tag-dropdown');
             const tagMenu = document.getElementById('script-tag-dropdown-menu');
             const picker = document.getElementById('script-device-picker');
+            const singleList = document.getElementById('script-single-pc-list');
             const countPill = document.getElementById('script-target-count-pill');
             if (!tagDropdown || !tagMenu || !picker || !countPill) return;
 
@@ -6924,6 +7458,7 @@
 
             tagDropdown.style.display = scriptTargetMode === 'tag' ? 'inline-block' : 'none';
             picker.style.display = scriptTargetMode === 'selected' ? 'flex' : 'none';
+            if (singleList) singleList.style.display = scriptTargetMode === 'single' ? 'flex' : 'none';
 
             if (tagEntries.length === 0) {
                 document.getElementById('script-tag-label').textContent = 'No tags configured';
@@ -6935,6 +7470,30 @@
                     const arg = escapeHtml(t.label).replace(/'/g, '&#39;');
                     return `<div class="dropdown-item ${isSel ? 'selected' : ''}" onclick="selectScriptTargetTag('${arg}', event)"><span>${escapeHtml(t.label)} <small style="color:var(--text-muted);">(${t.online} online)</small></span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>`;
                 }).join('');
+            }
+
+            if (scriptTargetMode === 'single' && singleList) {
+                if (!selectedSingleDeviceId || !onlineDevs.some(d => d.id === selectedSingleDeviceId)) {
+                    selectedSingleDeviceId = onlineDevs[0] ? onlineDevs[0].id : '';
+                }
+                if (allDevs.length === 0) {
+                    singleList.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">No PCs enrolled yet.</span>';
+                } else {
+                    singleList.innerHTML = allDevs.map(d => {
+                        const isOnline = d.status === 'online';
+                        const isSel = isOnline && d.id === selectedSingleDeviceId;
+                        const label = escapeHtml(d.alias ? `${d.alias} (${d.hostname})` : d.hostname);
+                        return `
+                            <button type="button" class="script-single-pc-row ${isSel ? 'selected' : ''}" ${isOnline ? `onclick="selectSingleScriptDevice('${escapeHtml(d.id)}')"` : 'disabled style="opacity:0.55; cursor:not-allowed;"'}>
+                                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                                    <span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:${isOnline ? '#10B981' : '#94A3B8'};"></span>
+                                    <span style="font-size:12.5px; font-weight:600; color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${label}</span>
+                                </div>
+                                <span style="font-size:11px; color:var(--text-muted); white-space:nowrap;">${escapeHtml(d.ip || '')} • ${isOnline ? 'Online' : 'Offline'}</span>
+                            </button>
+                        `;
+                    }).join('');
+                }
             }
 
             if (scriptTargetMode === 'selected') {
@@ -6952,6 +7511,8 @@
             let matchedCount = 0;
             if (scriptTargetMode === 'all') {
                 matchedCount = onlineDevs.length;
+            } else if (scriptTargetMode === 'single') {
+                matchedCount = onlineDevs.some(d => d.id === selectedSingleDeviceId) ? 1 : 0;
             } else if (scriptTargetMode === 'selected') {
                 matchedCount = onlineDevs.filter(d => selectedScriptDeviceIds.has(d.id)).length;
             } else if (selectedScriptTag) {
@@ -6976,6 +7537,7 @@
                 timeoutSec: scriptTimeoutSec,
                 targetType: scriptTargetMode,
                 tag: scriptTargetMode === 'tag' ? selectedScriptTag : '',
+                deviceId: scriptTargetMode === 'single' ? selectedSingleDeviceId : '',
                 deviceIds: scriptTargetMode === 'selected' ? Array.from(selectedScriptDeviceIds) : []
             };
 
@@ -7084,6 +7646,346 @@
                 `;
             }).join('');
             lucide.createIcons();
+        }
+
+        // ----------------------------------------------------
+        // Duty System, On-Duty Alerts, Admin SMTP & Live Console Scripts
+        // ----------------------------------------------------
+        function updateDutyUI() {
+            const btn = document.getElementById('sidebar-duty-btn');
+            const lbl = document.getElementById('sidebar-duty-label');
+            const act = document.getElementById('sidebar-duty-action');
+            const onDuty = Boolean(!currentUser || currentUser.onDuty !== false);
+            if (btn) {
+                btn.classList.toggle('on-duty', onDuty);
+                btn.classList.toggle('off-duty', !onDuty);
+            }
+            if (lbl) lbl.textContent = onDuty ? 'On Duty' : 'Off Duty';
+            if (act) act.textContent = onDuty ? 'Leave Duty' : 'Enter Duty';
+            updateTicketBadgeCount();
+            if (currentView === 'tickets') renderTicketsView();
+        }
+
+        async function toggleMyDuty(forceState) {
+            if (!sessionToken || !currentUser) return;
+            const nextState = typeof forceState === 'boolean' ? forceState : (currentUser.onDuty === false);
+            try {
+                const res = await fetch('/api/duty', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify({ onDuty: nextState })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.user) currentUser = data.user;
+                    updateDutyUI();
+                    loadTickets();
+                    if (currentView === 'admin') loadAdminData();
+                }
+            } catch (e) {}
+        }
+
+        async function toggleMemberDuty(userId, nextState) {
+            if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
+            try {
+                const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/duty`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify({ onDuty: nextState })
+                });
+                if (res.ok) {
+                    loadAdminData();
+                    if (activeAdminTab === 'alerts') loadAdminAlertsConfig();
+                }
+            } catch (e) {}
+        }
+
+        function showHealthAlertToast(alert) {
+            const stack = document.getElementById('health-alert-toast-stack');
+            if (!stack || !alert) return;
+            const host = escapeHtml(alert.alias || alert.hostname || 'Endpoint');
+            const card = document.createElement('div');
+            card.className = 'health-alert-toast';
+            card.innerHTML = `
+                <div style="min-width:0; flex:1;">
+                    <div style="font-weight:700; color:#991B1B;">${escapeHtml((alert.metric || 'HEALTH').toUpperCase())} Alert on ${host}</div>
+                    <div style="color:var(--text-secondary); margin-top:2px;">${escapeHtml(alert.message || '')}</div>
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" style="border:none; background:transparent; color:var(--text-muted); font-size:16px; cursor:pointer; line-height:1;">&times;</button>
+            `;
+            stack.prepend(card);
+            setTimeout(() => { try { card.remove(); } catch {} }, 10000);
+        }
+
+        function showAlertConfigBanner(msg, isErr = false) {
+            const el = document.getElementById('alerts-config-banner');
+            if (!el) return;
+            el.style.display = 'block';
+            el.style.background = isErr ? '#FEF2F2' : '#ECFDF5';
+            el.style.border = isErr ? '1px solid #FECACA' : '1px solid #A7F3D0';
+            el.style.color = isErr ? '#B91C1C' : '#047857';
+            el.textContent = msg;
+        }
+
+        async function loadAdminAlertsConfig() {
+            if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
+            try {
+                const res = await fetch('/api/admin/alerts/config', {
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const cfg = data.config || {};
+                const smtp = cfg.smtp || {};
+                document.getElementById('alerts-enabled-toggle').checked = cfg.enabled !== false;
+                document.getElementById('alerts-ticket-email-toggle').checked = cfg.notifyTicketsByEmail !== false;
+                document.getElementById('alert-disk-thresh').value = cfg.diskThreshold ?? 90;
+                document.getElementById('alert-cpu-thresh').value = cfg.cpuThreshold ?? 90;
+                document.getElementById('alert-ram-thresh').value = cfg.ramThreshold ?? 90;
+                document.getElementById('alert-sustained-samples').value = cfg.sustainedSamples ?? 3;
+                document.getElementById('alert-cooldown-mins').value = cfg.cooldownMinutes ?? 15;
+                document.getElementById('smtp-host-input').value = smtp.host || '';
+                document.getElementById('smtp-port-input').value = smtp.port || 587;
+                document.getElementById('smtp-user-input').value = smtp.user || '';
+                document.getElementById('smtp-pass-input').value = smtp.hasPass ? '********' : '';
+                document.getElementById('smtp-from-input').value = smtp.from || '';
+                document.getElementById('smtp-secure-toggle').checked = Boolean(smtp.secure);
+
+                const rcpts = Array.isArray(data.onDutyRecipients) ? data.onDutyRecipients : [];
+                const sumEl = document.getElementById('alerts-onduty-summary');
+                if (sumEl) {
+                    sumEl.innerHTML = rcpts.length > 0
+                        ? `Active On-Duty recipients (${rcpts.length}): <strong>${rcpts.map(escapeHtml).join(', ')}</strong>`
+                        : 'No users with emails are currently On Duty.';
+                }
+                healthAlertsList = Array.isArray(data.alerts) ? data.alerts : [];
+                renderAdminAlertsTable(healthAlertsList);
+            } catch (e) {}
+        }
+
+        function renderAdminAlertsTable(list) {
+            const tbody = document.getElementById('admin-alerts-table-body');
+            if (!tbody) return;
+            const arr = Array.isArray(list) ? list : [];
+            if (arr.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-muted);">No telemetry threshold alerts triggered yet.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = arr.map(a => {
+                const ts = a.createdAt ? new Date(a.createdAt).toLocaleString() : '';
+                const devName = escapeHtml(a.alias ? `${a.alias} (${a.hostname})` : a.hostname);
+                return `
+                    <tr>
+                        <td style="font-family:'JetBrains Mono',monospace; font-size:11.5px; color:var(--text-muted);">${escapeHtml(ts)}</td>
+                        <td style="font-weight:600;">${devName}</td>
+                        <td><span class="ticket-prio-pill high">${escapeHtml((a.metric || '').toUpperCase())}</span></td>
+                        <td>${escapeHtml(a.message)}</td>
+                        <td style="font-size:12px;">${escapeHtml(a.emailStatus || '')}${a.emailedTo && a.emailedTo.length ? ` (${escapeHtml(a.emailedTo.join(', '))})` : ''}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function saveAdminAlertsConfig() {
+            const payload = {
+                enabled: document.getElementById('alerts-enabled-toggle').checked,
+                notifyTicketsByEmail: document.getElementById('alerts-ticket-email-toggle').checked,
+                diskThreshold: Number(document.getElementById('alert-disk-thresh').value || 90),
+                cpuThreshold: Number(document.getElementById('alert-cpu-thresh').value || 90),
+                ramThreshold: Number(document.getElementById('alert-ram-thresh').value || 90),
+                sustainedSamples: Number(document.getElementById('alert-sustained-samples').value || 3),
+                cooldownMinutes: Number(document.getElementById('alert-cooldown-mins').value || 15),
+                smtp: {
+                    host: document.getElementById('smtp-host-input').value.trim(),
+                    port: Number(document.getElementById('smtp-port-input').value || 587),
+                    user: document.getElementById('smtp-user-input').value.trim(),
+                    pass: document.getElementById('smtp-pass-input').value,
+                    from: document.getElementById('smtp-from-input').value.trim(),
+                    secure: document.getElementById('smtp-secure-toggle').checked
+                }
+            };
+            try {
+                const res = await fetch('/api/admin/alerts/config', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showAlertConfigBanner('Health alert thresholds and SMTP settings saved.');
+                    loadAdminAlertsConfig();
+                } else {
+                    showAlertConfigBanner(data.error || 'Failed to save alert settings.', true);
+                }
+            } catch (e) {
+                showAlertConfigBanner('Connection error saving alert settings.', true);
+            }
+        }
+
+        async function sendTestAlertEmail() {
+            try {
+                const res = await fetch('/api/admin/alerts/test-email', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok) {
+                    showAlertConfigBanner(`Test email sent to: ${(data.recipients || []).join(', ')}`);
+                } else {
+                    showAlertConfigBanner(data.error || 'SMTP test failed.', true);
+                }
+            } catch (e) {
+                showAlertConfigBanner('Failed to reach hub for test email.', true);
+            }
+        }
+
+        // Live Console Scripts Tab
+        async function loadConsoleScripts() {
+            if (!sessionToken) return;
+            if (scriptPlaybooks.length === 0) {
+                try {
+                    const res = await fetch('/api/scripts', { headers: { 'Authorization': `Bearer ${sessionToken}` } });
+                    if (res.ok) {
+                        const data = await res.json();
+                        scriptPlaybooks = Array.isArray(data.scripts) ? data.scripts : [];
+                        scriptRuns = Array.isArray(data.runs) ? data.runs : [];
+                    }
+                } catch (e) {}
+            }
+            renderConsoleScriptPickers();
+            renderConsoleScriptOutput();
+        }
+
+        function selectConsoleScriptCategory(cat) {
+            consoleScriptCategoryFilter = cat || 'all';
+            document.getElementById('console-script-cat-dropdown-menu')?.classList.remove('open');
+            consoleSelectedScriptId = null;
+            renderConsoleScriptPickers();
+        }
+
+        function selectConsoleScriptPlaybook(scriptId) {
+            consoleSelectedScriptId = scriptId;
+            document.getElementById('console-script-pick-dropdown-menu')?.classList.remove('open');
+            const s = scriptPlaybooks.find(item => item.id === scriptId);
+            if (s) {
+                const cmdEl = document.getElementById('console-script-cmd');
+                if (cmdEl) cmdEl.value = s.command || '';
+            }
+            renderConsoleScriptPickers();
+        }
+
+        function renderConsoleScriptPickers() {
+            const catMenu = document.getElementById('console-script-cat-dropdown-menu');
+            const catLbl = document.getElementById('console-script-cat-label');
+            const pickMenu = document.getElementById('console-script-pick-dropdown-menu');
+            const pickLbl = document.getElementById('console-script-pick-label');
+            if (!catMenu || !pickMenu) return;
+
+            const cats = Array.from(new Set(scriptPlaybooks.map(s => (s.category || 'General').trim() || 'General'))).sort();
+            if (consoleScriptCategoryFilter !== 'all' && !cats.includes(consoleScriptCategoryFilter)) {
+                consoleScriptCategoryFilter = 'all';
+            }
+            if (catLbl) catLbl.textContent = consoleScriptCategoryFilter === 'all' ? 'All Categories' : consoleScriptCategoryFilter;
+
+            const catItems = [{ key: 'all', label: 'All Categories' }].concat(cats.map(c => ({ key: c, label: c })));
+            catMenu.innerHTML = catItems.map(it => {
+                const sel = consoleScriptCategoryFilter === it.key;
+                const arg = escapeHtml(it.key).replace(/'/g, '&#39;');
+                return `<div class="dropdown-item ${sel ? 'selected' : ''}" onclick="selectConsoleScriptCategory('${arg}')"><span>${escapeHtml(it.label)}</span></div>`;
+            }).join('');
+
+            const filtered = consoleScriptCategoryFilter === 'all'
+                ? scriptPlaybooks
+                : scriptPlaybooks.filter(s => (s.category || 'General') === consoleScriptCategoryFilter);
+
+            if (!consoleSelectedScriptId && filtered.length > 0) {
+                const first = filtered[0];
+                consoleSelectedScriptId = first.id;
+                const cmdEl = document.getElementById('console-script-cmd');
+                if (cmdEl && !cmdEl.value.trim()) cmdEl.value = first.command || '';
+            }
+
+            const activeScript = filtered.find(s => s.id === consoleSelectedScriptId);
+            if (pickLbl) pickLbl.textContent = activeScript ? activeScript.name : (filtered.length ? 'Pick Playbook...' : 'No scripts');
+
+            if (filtered.length === 0) {
+                pickMenu.innerHTML = '<div style="padding:8px 10px; font-size:11.5px; color:#94A3B8;">No playbooks in this category.</div>';
+            } else {
+                pickMenu.innerHTML = filtered.map(s => {
+                    const sel = s.id === consoleSelectedScriptId;
+                    return `<div class="dropdown-item ${sel ? 'selected' : ''}" onclick="selectConsoleScriptPlaybook('${escapeHtml(s.id)}')"><span>${escapeHtml(s.name)}</span></div>`;
+                }).join('');
+            }
+        }
+
+        async function runConsoleScript() {
+            if (!activeInspectorId || !sessionToken) return;
+            const cmdEl = document.getElementById('console-script-cmd');
+            const statusEl = document.getElementById('console-script-status');
+            const outEl = document.getElementById('console-script-out');
+            const command = (cmdEl && cmdEl.value || '').trim();
+            if (!command) {
+                if (statusEl) statusEl.textContent = 'Write or select a PowerShell command first.';
+                return;
+            }
+            const s = scriptPlaybooks.find(item => item.id === consoleSelectedScriptId);
+            const btn = document.getElementById('btn-console-run-script');
+            if (btn) btn.disabled = true;
+            if (statusEl) statusEl.textContent = 'Running script...';
+            if (outEl) outEl.textContent = 'Executing on target endpoint...';
+
+            try {
+                const res = await fetch('/api/scripts/run', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify({
+                        scriptId: s ? s.id : null,
+                        name: s ? s.name : 'Console Quick Script',
+                        command,
+                        timeoutSec: s ? (s.timeoutSec || 30) : 30,
+                        targetType: 'single',
+                        deviceId: activeInspectorId
+                    })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    if (statusEl) statusEl.textContent = data.error || 'Failed to execute script.';
+                    if (outEl) outEl.textContent = data.error || 'Error';
+                    return;
+                }
+                if (data.run) {
+                    const idx = scriptRuns.findIndex(r => r.id === data.run.id);
+                    if (idx >= 0) scriptRuns[idx] = data.run;
+                    else scriptRuns.unshift(data.run);
+                    consoleActiveRunId = data.run.id;
+                    renderConsoleScriptOutput();
+                }
+            } catch (e) {
+                if (statusEl) statusEl.textContent = 'Connection error executing script.';
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function renderConsoleScriptOutput() {
+            const statusEl = document.getElementById('console-script-status');
+            const outEl = document.getElementById('console-script-out');
+            if (!statusEl || !outEl || !activeInspectorId) return;
+
+            const run = consoleActiveRunId ? scriptRuns.find(r => r.id === consoleActiveRunId) : null;
+            const entry = run && run.results ? run.results[activeInspectorId] : null;
+            if (!entry) {
+                statusEl.textContent = 'Ready';
+                outEl.textContent = 'Select a playbook and click Run on PC to execute without interrupting the Shell tab.';
+                return;
+            }
+            if (entry.status === 'pending') {
+                statusEl.textContent = `Running: ${run.scriptName}...`;
+                outEl.textContent = 'Waiting for endpoint execution...';
+            } else {
+                statusEl.textContent = `${entry.status === 'success' ? 'Done' : 'Error'} • Exit ${entry.exitCode} (${entry.durationMs}ms)`;
+                outEl.textContent = entry.output || '[No output returned]';
+            }
         }
     </script>
 </body>

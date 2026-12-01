@@ -14,6 +14,8 @@ server/device_meta.json
 server/tickets.json
 server/scripts.json
 server/script_runs.json
+server/alerts_config.json
+server/alerts_log.json
 server/tokens.json
 server/sessions.json
 server/*.log

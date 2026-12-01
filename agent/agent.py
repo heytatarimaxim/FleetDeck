@@ -69,7 +69,7 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.9.0"
+AGENT_VERSION = "2.10.0"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
@@ -1489,19 +1489,32 @@ async def agent_main():
 
                 async def telemetry_loop():
                     global current_desktop_name
+                    disk_root = (os.environ.get("SystemDrive", "C:") + "\\") if platform.system() == "Windows" else "/"
                     while True:
                         await asyncio.sleep(1.5)
                         cpu = psutil.cpu_percent()
                         ram = psutil.virtual_memory().percent
+                        disk_pct = None
+                        disk_free_gb = None
+                        try:
+                            du = psutil.disk_usage(disk_root)
+                            disk_pct = round(du.percent, 1)
+                            disk_free_gb = round(du.free / (1024 ** 3), 1)
+                        except Exception:
+                            pass
                         if user32:
                             current_desktop_name = get_active_input_desktop_name()
-                        await ws.send(json.dumps({
+                        payload = {
                             "type": "telemetry",
                             "cpu": cpu,
                             "ram": ram,
                             "elevated": elevated_flag,
                             "desktop": current_desktop_name
-                        }))
+                        }
+                        if disk_pct is not None:
+                            payload["disk"] = disk_pct
+                            payload["diskFreeGb"] = disk_free_gb
+                        await ws.send(json.dumps(payload))
 
                 pty_session = None
 

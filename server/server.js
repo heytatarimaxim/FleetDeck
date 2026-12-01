@@ -5,6 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
+const net = require('net');
+const tls = require('tls');
 
 // Load .env from server directory or project root if present (without overriding real env vars)
 function loadLocalEnvFiles() {
@@ -95,6 +97,11 @@ function loadUsersFromDisk() {
                     u.password = hashPassword(u.password);
                     upgraded = true;
                 }
+                if (typeof u.onDuty !== 'boolean') {
+                    u.onDuty = true;
+                    u.dutyUpdatedAt = u.createdAt || new Date().toISOString();
+                    upgraded = true;
+                }
             }
             if (upgraded) saveUsersToDisk();
             console.log(`[FleetDeck Hub] Loaded ${users.length} user(s) from users.json`);
@@ -107,6 +114,7 @@ function loadUsersFromDisk() {
     const adminUser = (process.env.FLEETDECK_ADMIN_USER || 'admin').trim();
     const adminEmail = (process.env.FLEETDECK_ADMIN_EMAIL || 'admin@localhost').trim().toLowerCase();
     const generatedPass = process.env.FLEETDECK_ADMIN_PASS || crypto.randomBytes(12).toString('base64url');
+    const now = new Date().toISOString();
     users = [
         {
             id: 'usr-' + crypto.randomUUID().slice(0, 8),
@@ -116,13 +124,47 @@ function loadUsersFromDisk() {
             password: hashPassword(generatedPass),
             role: 'admin',
             avatar: adminUser.slice(0, 2).toUpperCase() || 'AD',
-            createdAt: new Date().toISOString()
+            onDuty: true,
+            dutyUpdatedAt: now,
+            createdAt: now
         }
     ];
     saveUsersToDisk();
     if (!process.env.FLEETDECK_ADMIN_PASS) {
         console.log(`[FleetDeck Hub] Initialized default admin -> username: ${adminUser} | password: ${generatedPass}`);
     }
+}
+
+function toSafeUser(u) {
+    return {
+        id: u.id,
+        username: u.username || u.name,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        avatar: u.avatar,
+        onDuty: u.onDuty !== false,
+        dutyUpdatedAt: u.dutyUpdatedAt || u.createdAt,
+        createdAt: u.createdAt
+    };
+}
+
+function isUserOnDuty(userId) {
+    const live = users.find(u => u.id === userId);
+    return Boolean(live && live.onDuty !== false);
+}
+
+function getOnDutyEmailRecipients() {
+    const seen = new Set();
+    const list = [];
+    for (const u of users) {
+        if (u.onDuty === false) continue;
+        const em = String(u.email || '').trim().toLowerCase();
+        if (!em || !em.includes('@') || seen.has(em)) continue;
+        seen.add(em);
+        list.push(em);
+    }
+    return list;
 }
 
 function saveUsersToDisk() {
@@ -270,6 +312,8 @@ function authMiddleware(req, res, next) {
         saveSessionsToDisk();
         return res.status(401).json({ error: 'Unauthorized: Session expired' });
     }
+    const live = users.find(u => u.id === sess.user.id);
+    if (live) sess.user = toSafeUser(live);
     req.user = sess.user;
     next();
 }
@@ -316,16 +360,10 @@ app.post('/api/auth/login', (req, res) => {
 
     loginAttempts.delete(clientIp);
 
+    const safe = toSafeUser(user);
     const token = 'sess_' + crypto.randomBytes(24).toString('hex');
     sessions.set(token, {
-        user: {
-            id: user.id,
-            username: user.username || user.name,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            avatar: user.avatar
-        },
+        user: safe,
         expiresAt: Date.now() + SESSION_TTL_MS
     });
     saveSessionsToDisk();
@@ -334,19 +372,36 @@ app.post('/api/auth/login', (req, res) => {
 
     res.json({
         token,
-        user: {
-            id: user.id,
-            username: user.username || user.name,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            avatar: user.avatar
-        }
+        user: safe
     });
 });
 
 app.get('/api/auth/me', authMiddleware, (req, res) => {
     res.json({ user: req.user });
+});
+
+app.post('/api/duty', authMiddleware, (req, res) => {
+    const live = users.find(u => u.id === req.user.id);
+    if (!live) return res.status(404).json({ error: 'User not found' });
+    const nextState = typeof req.body.onDuty === 'boolean' ? req.body.onDuty : !(live.onDuty !== false);
+    live.onDuty = nextState;
+    live.dutyUpdatedAt = new Date().toISOString();
+    saveUsersToDisk();
+
+    const safe = toSafeUser(live);
+    for (const sess of sessions.values()) {
+        if (sess.user && sess.user.id === live.id) sess.user = safe;
+    }
+    saveSessionsToDisk();
+
+    logAudit(`${live.name} (${live.role})`, nextState ? 'Enter Duty' : 'Leave Duty', live.email, `Duty status set to ${nextState ? 'On Duty' : 'Off Duty'}`);
+    for (const v of viewers) {
+        if (v.readyState === WebSocket.OPEN) {
+            if (v.viewerUser && v.viewerUser.id === live.id) v.viewerUser = safe;
+            v.send(JSON.stringify({ type: 'duty_update', user: safe }));
+        }
+    }
+    res.json({ success: true, user: safe });
 });
 
 app.post('/api/auth/logout', (req, res) => {
@@ -364,15 +419,7 @@ app.post('/api/auth/logout', (req, res) => {
 // REST Endpoints: Admin Panel Only (/api/admin/*)
 // ----------------------------------------------------
 app.get('/api/admin/users', authMiddleware, adminOnlyMiddleware, (req, res) => {
-    const safeUsers = users.map(u => ({
-        id: u.id,
-        username: u.username || u.name,
-        name: u.name,
-        email: u.email,
-        role: u.role,
-        avatar: u.avatar,
-        createdAt: u.createdAt
-    }));
+    const safeUsers = users.map(toSafeUser);
     res.json({ users: safeUsers });
 });
 
@@ -387,6 +434,7 @@ app.post('/api/admin/users', authMiddleware, adminOnlyMiddleware, (req, res) => 
     }
 
     const rawPass = password || crypto.randomBytes(12).toString('base64url');
+    const now = new Date().toISOString();
     const newUser = {
         id: 'usr-' + crypto.randomUUID().slice(0, 8),
         username: username || name,
@@ -395,23 +443,41 @@ app.post('/api/admin/users', authMiddleware, adminOnlyMiddleware, (req, res) => 
         password: hashPassword(rawPass),
         role: role === 'admin' ? 'admin' : 'technician',
         avatar: name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || 'US',
-        createdAt: new Date().toISOString()
+        onDuty: typeof req.body.onDuty === 'boolean' ? req.body.onDuty : true,
+        dutyUpdatedAt: now,
+        createdAt: now
     };
 
     users.push(newUser);
     saveUsersToDisk();
     logAudit(`${req.user.name} (admin)`, 'Create User', newUser.email, `Created ${newUser.role} account`);
     res.status(201).json({
-        user: {
-            id: newUser.id,
-            username: newUser.username,
-            name: newUser.name,
-            email: newUser.email,
-            role: newUser.role,
-            avatar: newUser.avatar,
-            createdAt: newUser.createdAt
-        }
+        user: toSafeUser(newUser)
     });
+});
+
+app.patch('/api/admin/users/:id/duty', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const target = users.find(u => u.id === req.params.id);
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    const nextState = typeof req.body.onDuty === 'boolean' ? req.body.onDuty : !(target.onDuty !== false);
+    target.onDuty = nextState;
+    target.dutyUpdatedAt = new Date().toISOString();
+    saveUsersToDisk();
+
+    const safe = toSafeUser(target);
+    for (const sess of sessions.values()) {
+        if (sess.user && sess.user.id === target.id) sess.user = safe;
+    }
+    saveSessionsToDisk();
+
+    logAudit(`${req.user.name} (admin)`, nextState ? 'Admin Set On Duty' : 'Admin Set Off Duty', target.email, safe.name);
+    for (const v of viewers) {
+        if (v.readyState === WebSocket.OPEN) {
+            if (v.viewerUser && v.viewerUser.id === target.id) v.viewerUser = safe;
+            v.send(JSON.stringify({ type: 'duty_update', user: safe }));
+        }
+    }
+    res.json({ success: true, user: safe });
 });
 
 app.delete('/api/admin/users/:id', authMiddleware, adminOnlyMiddleware, (req, res) => {
@@ -749,13 +815,15 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // ----------------------------------------------------
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
-const CURRENT_AGENT_VERSION = "2.9.0";
+const CURRENT_AGENT_VERSION = "2.10.0";
 const DEMO_DEVICE_ID = 'demo-workstation-01';
 const devicesFilePath = path.join(__dirname, 'devices.json');
 const deviceMetaFilePath = path.join(__dirname, 'device_meta.json');
 const ticketsFilePath = path.join(__dirname, 'tickets.json');
 const scriptsFilePath = path.join(__dirname, 'scripts.json');
 const scriptRunsFilePath = path.join(__dirname, 'script_runs.json');
+const alertsConfigFilePath = path.join(__dirname, 'alerts_config.json');
+const alertsLogFilePath = path.join(__dirname, 'alerts_log.json');
 const devicesRegistry = new Map(); // id -> info
 const deviceMetaMap = new Map();   // id -> { alias, tags, notes, updatedAt, updatedBy }
 const supportChatHistory = new Map(); // id -> Array<{ id, sender, author, text, timestamp }>
@@ -798,10 +866,322 @@ function broadcastTicketEvent(type, payloadObj) {
     }
 }
 
+function broadcastOnDutyEvent(type, payloadObj) {
+    const msg = JSON.stringify({ type, ...payloadObj });
+    for (const v of viewers) {
+        if (v.readyState === WebSocket.OPEN && v.viewerUser && isUserOnDuty(v.viewerUser.id)) {
+            v.send(msg);
+        }
+    }
+}
+
+// ----------------------------------------------------
+// Duty-Gated Health Alerts (Disk, CPU, RAM) & SMTP Mailer
+// ----------------------------------------------------
+let alertsConfig = {
+    enabled: true,
+    cpuThreshold: 90,
+    ramThreshold: 90,
+    diskThreshold: 90,
+    sustainedSamples: 3,
+    cooldownMinutes: 15,
+    notifyTicketsByEmail: true,
+    smtp: {
+        host: process.env.FLEETDECK_SMTP_HOST || '',
+        port: Number(process.env.FLEETDECK_SMTP_PORT || 587) || 587,
+        secure: process.env.FLEETDECK_SMTP_SECURE === 'true',
+        user: process.env.FLEETDECK_SMTP_USER || '',
+        pass: process.env.FLEETDECK_SMTP_PASS || '',
+        from: process.env.FLEETDECK_SMTP_FROM || ''
+    }
+};
+let alertsLog = [];
+const deviceAlertState = new Map(); // deviceId -> { cpuStreak, ramStreak, lastTriggered: { cpu, ram, disk } }
+
+function saveAlertsConfigToDisk() {
+    try {
+        fs.writeFileSync(alertsConfigFilePath, JSON.stringify(alertsConfig, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save alerts config:', e);
+    }
+}
+
+function saveAlertsLogToDisk() {
+    try {
+        fs.writeFileSync(alertsLogFilePath, JSON.stringify(alertsLog, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save alerts log:', e);
+    }
+}
+
+function loadAlertsFromDisk() {
+    try {
+        if (fs.existsSync(alertsConfigFilePath)) {
+            const parsed = JSON.parse(fs.readFileSync(alertsConfigFilePath, 'utf8'));
+            if (parsed && typeof parsed === 'object') {
+                alertsConfig = {
+                    ...alertsConfig,
+                    ...parsed,
+                    smtp: { ...alertsConfig.smtp, ...(parsed.smtp || {}) }
+                };
+            }
+        }
+        if (fs.existsSync(alertsLogFilePath)) {
+            const list = JSON.parse(fs.readFileSync(alertsLogFilePath, 'utf8'));
+            if (Array.isArray(list)) alertsLog = list.slice(0, 100);
+        }
+    } catch (e) {
+        console.error('Failed to load alerts state:', e);
+    }
+}
+loadAlertsFromDisk();
+
+function sanitizeHeaderVal(str) {
+    return String(str || '').replace(/[\r\n]+/g, ' ').trim();
+}
+
+function readSmtpResponse(socket, timeoutMs = 8000) {
+    return new Promise((resolve, reject) => {
+        let buf = '';
+        const timer = setTimeout(() => {
+            cleanup();
+            reject(new Error('SMTP timeout waiting for server response'));
+        }, timeoutMs);
+
+        function onData(chunk) {
+            buf += chunk.toString('utf8');
+            const lines = buf.split(/\r?\n/);
+            // Complete multiline SMTP response ends with "XYZ ..." (space after 3-digit code)
+            for (let i = lines.length - 1; i >= 0; i--) {
+                if (/^\d{3} /.test(lines[i])) {
+                    cleanup();
+                    resolve({ code: Number(lines[i].slice(0, 3)), text: buf.trim() });
+                    return;
+                }
+            }
+        }
+        function onErr(err) { cleanup(); reject(err); }
+        function onClose() { cleanup(); reject(new Error('SMTP connection closed unexpectedly')); }
+        function cleanup() {
+            clearTimeout(timer);
+            socket.off('data', onData);
+            socket.off('error', onErr);
+            socket.off('close', onClose);
+        }
+        socket.on('data', onData);
+        socket.on('error', onErr);
+        socket.on('close', onClose);
+    });
+}
+
+async function sendSmtpCommand(socket, cmd, expectedCodes) {
+    const p = readSmtpResponse(socket);
+    socket.write(cmd + '\r\n');
+    const resp = await p;
+    if (expectedCodes && !expectedCodes.includes(resp.code)) {
+        throw new Error(`SMTP rejected command (${resp.code}): ${resp.text}`);
+    }
+    return resp;
+}
+
+async function sendSmtpMail({ host, port, secure, user, pass, from, toList, subject, textBody }) {
+    const cleanHost = sanitizeHeaderVal(host);
+    const cleanPort = Number(port) || (secure ? 465 : 587);
+    const cleanTo = (Array.isArray(toList) ? toList : [toList]).map(sanitizeHeaderVal).filter(Boolean);
+    const cleanFrom = sanitizeHeaderVal(from || user || 'fleetdeck@localhost');
+    if (!cleanHost) throw new Error('SMTP host is not configured');
+    if (cleanTo.length === 0) throw new Error('No on-duty email recipients');
+
+    const opts = { host: cleanHost, port: cleanPort, timeout: 8000 };
+    let sock = secure
+        ? tls.connect({ ...opts, rejectUnauthorized: process.env.FLEETDECK_SMTP_REJECT_UNAUTH !== 'false' })
+        : net.connect(opts);
+    sock.setTimeout(8000);
+    const greetPromise = readSmtpResponse(sock);
+    sock.once('timeout', () => { try { sock.destroy(new Error('SMTP TCP connect timeout')); } catch {} });
+
+    try {
+        const greet = await greetPromise;
+        if (greet.code !== 220) throw new Error(`Unexpected SMTP banner (${greet.code}): ${greet.text}`);
+        let ehlo = await sendSmtpCommand(sock, 'EHLO fleetdeck.local', [250]);
+
+        if (!secure && /STARTTLS/i.test(ehlo.text)) {
+            await sendSmtpCommand(sock, 'STARTTLS', [220]);
+            sock = await new Promise((resolve, reject) => {
+                const upgraded = tls.connect({
+                    socket: sock,
+                    servername: cleanHost,
+                    rejectUnauthorized: process.env.FLEETDECK_SMTP_REJECT_UNAUTH !== 'false'
+                }, () => resolve(upgraded));
+                upgraded.once('error', reject);
+            });
+            await sendSmtpCommand(sock, 'EHLO fleetdeck.local', [250]);
+        }
+
+        if (user && pass) {
+            await sendSmtpCommand(sock, 'AUTH LOGIN', [334]);
+            await sendSmtpCommand(sock, Buffer.from(String(user), 'utf8').toString('base64'), [334]);
+            await sendSmtpCommand(sock, Buffer.from(String(pass), 'utf8').toString('base64'), [235]);
+        }
+
+        await sendSmtpCommand(sock, `MAIL FROM:<${cleanFrom}>`, [250]);
+        for (const rcpt of cleanTo) {
+            await sendSmtpCommand(sock, `RCPT TO:<${rcpt}>`, [250, 251]);
+        }
+        await sendSmtpCommand(sock, 'DATA', [354]);
+
+        const safeSubject = sanitizeHeaderVal(subject);
+        const dotEscaped = String(textBody || '').replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
+        const mime = [
+            `From: FleetDeck <${cleanFrom}>`,
+            `To: ${cleanTo.join(', ')}`,
+            `Subject: ${safeSubject}`,
+            `Date: ${new Date().toUTCString()}`,
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8',
+            '',
+            dotEscaped,
+            '.'
+        ].join('\r\n');
+        await sendSmtpCommand(sock, mime, [250]);
+        try { await sendSmtpCommand(sock, 'QUIT', [221]); } catch {}
+    } finally {
+        try { sock.destroy(); } catch {}
+    }
+}
+
+function recordAndDispatchHealthAlert({ metric, value, threshold, dev, message }) {
+    const recipients = getOnDutyEmailRecipients();
+    const alert = {
+        id: 'ALT-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
+        metric,
+        value,
+        threshold,
+        deviceId: dev.id,
+        hostname: dev.hostname,
+        alias: dev.alias || '',
+        message,
+        emailedTo: [],
+        emailStatus: recipients.length === 0 ? 'no_tech_on_duty' : (alertsConfig.smtp.host ? 'sending' : 'smtp_unconfigured'),
+        createdAt: new Date().toISOString()
+    };
+    alertsLog.unshift(alert);
+    if (alertsLog.length > 100) alertsLog.pop();
+    saveAlertsLogToDisk();
+
+    logAudit('System Monitor', `Alert: ${metric.toUpperCase()}`, dev.alias || dev.hostname, message);
+    broadcastOnDutyEvent('health_alert', { alert });
+
+    if (alertsConfig.smtp.host && recipients.length > 0) {
+        sendSmtpMail({
+            host: alertsConfig.smtp.host,
+            port: alertsConfig.smtp.port,
+            secure: alertsConfig.smtp.secure,
+            user: alertsConfig.smtp.user,
+            pass: alertsConfig.smtp.pass,
+            from: alertsConfig.smtp.from || alertsConfig.smtp.user,
+            toList: recipients,
+            subject: `[FleetDeck Alert] ${metric.toUpperCase()} on ${dev.alias || dev.hostname}`,
+            textBody: `${message}\n\nDevice: ${dev.alias ? `${dev.alias} (${dev.hostname})` : dev.hostname}\nIP: ${dev.ip}\nOS: ${dev.os}\nTime: ${alert.createdAt}`
+        }).then(() => {
+            alert.emailedTo = recipients;
+            alert.emailStatus = 'sent';
+            saveAlertsLogToDisk();
+        }).catch(err => {
+            alert.emailStatus = `failed: ${err.message}`;
+            saveAlertsLogToDisk();
+        });
+    }
+    return alert;
+}
+
+function evaluateDeviceTelemetryAlerts(dev, telemetry) {
+    if (!alertsConfig.enabled || !dev) return;
+    let st = deviceAlertState.get(dev.id);
+    if (!st) {
+        st = { cpuStreak: 0, ramStreak: 0, lastTriggered: { cpu: 0, ram: 0, disk: 0 } };
+        deviceAlertState.set(dev.id, st);
+    }
+
+    const now = Date.now();
+    const cooldownMs = Math.max(1, Number(alertsConfig.cooldownMinutes || 15)) * 60 * 1000;
+    const reqSamples = Math.max(1, Number(alertsConfig.sustainedSamples || 3));
+    const cpuVal = Number(telemetry.cpu);
+    const ramVal = Number(telemetry.ram);
+    const diskVal = telemetry.disk !== undefined ? Number(telemetry.disk) : null;
+
+    if (Number.isFinite(cpuVal) && cpuVal >= Number(alertsConfig.cpuThreshold || 90)) {
+        st.cpuStreak += 1;
+        if (st.cpuStreak >= reqSamples && (now - st.lastTriggered.cpu) >= cooldownMs) {
+            st.lastTriggered.cpu = now;
+            recordAndDispatchHealthAlert({
+                metric: 'cpu',
+                value: cpuVal,
+                threshold: Number(alertsConfig.cpuThreshold),
+                dev,
+                message: `High CPU usage at ${cpuVal.toFixed(0)}% (threshold ${alertsConfig.cpuThreshold}%)`
+            });
+        }
+    } else {
+        st.cpuStreak = 0;
+    }
+
+    if (Number.isFinite(ramVal) && ramVal >= Number(alertsConfig.ramThreshold || 90)) {
+        st.ramStreak += 1;
+        if (st.ramStreak >= reqSamples && (now - st.lastTriggered.ram) >= cooldownMs) {
+            st.lastTriggered.ram = now;
+            recordAndDispatchHealthAlert({
+                metric: 'ram',
+                value: ramVal,
+                threshold: Number(alertsConfig.ramThreshold),
+                dev,
+                message: `High memory usage at ${ramVal.toFixed(0)}% (threshold ${alertsConfig.ramThreshold}%)`
+            });
+        }
+    } else {
+        st.ramStreak = 0;
+    }
+
+    if (diskVal !== null && Number.isFinite(diskVal) && diskVal >= Number(alertsConfig.diskThreshold || 90)) {
+        if ((now - st.lastTriggered.disk) >= cooldownMs) {
+            st.lastTriggered.disk = now;
+            const freeTxt = telemetry.diskFreeGb !== undefined ? ` (${telemetry.diskFreeGb} GB free)` : '';
+            recordAndDispatchHealthAlert({
+                metric: 'disk',
+                value: diskVal,
+                threshold: Number(alertsConfig.diskThreshold),
+                dev,
+                message: `Low disk space: drive ${diskVal.toFixed(0)}% used${freeTxt} (threshold ${alertsConfig.diskThreshold}%)`
+            });
+        }
+    }
+}
+
+function notifyOnDutyForTicket(ticket) {
+    if (!alertsConfig.enabled || !alertsConfig.notifyTicketsByEmail || !alertsConfig.smtp.host) return;
+    const recipients = getOnDutyEmailRecipients();
+    if (recipients.length === 0) return;
+    const firstMsg = (ticket.messages && ticket.messages[0]) ? ticket.messages[0].text : ticket.subject;
+    sendSmtpMail({
+        host: alertsConfig.smtp.host,
+        port: alertsConfig.smtp.port,
+        secure: alertsConfig.smtp.secure,
+        user: alertsConfig.smtp.user,
+        pass: alertsConfig.smtp.pass,
+        from: alertsConfig.smtp.from || alertsConfig.smtp.user,
+        toList: recipients,
+        subject: `[FleetDeck Ticket ${ticket.id}] ${ticket.subject} (${ticket.priority.toUpperCase()})`,
+        textBody: `New Help Desk ticket submitted by ${ticket.requester} (${ticket.windowsUser})\n\nPC: ${ticket.alias ? `${ticket.alias} (${ticket.hostname})` : ticket.hostname}\nIP: ${ticket.ip}\nOS: ${ticket.os}\nCPU/RAM: ${ticket.metrics.cpu}% / ${ticket.metrics.ram}%\nPriority: ${ticket.priority}\n\nMessage:\n${firstMsg}`
+    }).catch(err => {
+        console.warn('[FleetDeck SMTP] Ticket email failed:', err.message);
+    });
+}
+
 const DEFAULT_SCRIPTS = [
     {
         id: 'SCR-DNSFLUSH',
         name: 'Flush DNS & Renew IP',
+        category: 'Networking',
         description: 'Clears the local DNS resolver cache and re-registers DNS names.',
         command: 'ipconfig /flushdns\nipconfig /registerdns',
         timeoutSec: 30
@@ -809,6 +1189,7 @@ const DEFAULT_SCRIPTS = [
     {
         id: 'SCR-UPTIME',
         name: 'Uptime & Pending Reboot',
+        category: 'Diagnostics',
         description: 'Reports last boot timestamp, total uptime, and Windows Update reboot status.',
         command: '$boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime\n$up = (Get-Date) - $boot\n"Uptime: $([int]$up.TotalDays)d $($up.Hours)h $($up.Minutes)m (Last Boot: $boot)"\n$pending = Test-Path "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired"\n"Reboot Pending: $pending"',
         timeoutSec: 20
@@ -816,6 +1197,7 @@ const DEFAULT_SCRIPTS = [
     {
         id: 'SCR-SPOOLER',
         name: 'Restart Print Spooler',
+        category: 'Printers',
         description: 'Restarts the Windows Spooler service cleanly and verifies Running state.',
         command: 'Restart-Service -Name Spooler -Force\nGet-Service -Name Spooler | Format-Table Name, Status, StartType -AutoSize',
         timeoutSec: 30
@@ -823,6 +1205,7 @@ const DEFAULT_SCRIPTS = [
     {
         id: 'SCR-DISKMEM',
         name: 'Disk Space & Top RAM',
+        category: 'System & Cleanup',
         description: 'Shows filesystem free space in GB alongside the top 8 memory consumers.',
         command: "Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{N='UsedGB';E={[math]::Round($_.Used/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}} | Format-Table -AutoSize\nGet-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 Name, Id, @{N='MB';E={[math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize",
         timeoutSec: 25
@@ -850,7 +1233,18 @@ function loadScriptsFromDisk() {
         if (fs.existsSync(scriptsFilePath)) {
             const raw = fs.readFileSync(scriptsFilePath, 'utf8');
             const list = JSON.parse(raw);
-            if (Array.isArray(list)) scriptsStore = list;
+            if (Array.isArray(list)) {
+                let updatedCats = false;
+                scriptsStore = list.map(s => {
+                    if (!s.category) {
+                        const def = DEFAULT_SCRIPTS.find(d => d.id === s.id);
+                        s.category = (def && def.category) || 'General';
+                        updatedCats = true;
+                    }
+                    return s;
+                });
+                if (updatedCats) saveScriptsToDisk();
+            }
         } else {
             const now = new Date().toISOString();
             scriptsStore = DEFAULT_SCRIPTS.map(s => ({ ...s, createdAt: now, updatedAt: now, createdBy: 'system' }));
@@ -1189,9 +1583,12 @@ app.put('/api/devices/:id/meta', authMiddleware, (req, res) => {
     res.json({ success: true, device: dev });
 });
 
-// Help Desk Tickets API (Authenticated Tech & Admin Only)
+// Help Desk Tickets API (Authenticated On-Duty Tech & Admin Only)
 app.get('/api/tickets', authMiddleware, (req, res) => {
-    res.json({ tickets: ticketsStore });
+    if (!isUserOnDuty(req.user.id)) {
+        return res.json({ tickets: [], offDuty: true });
+    }
+    res.json({ tickets: ticketsStore, offDuty: false });
 });
 
 app.post('/api/tickets', authMiddleware, (req, res) => {
@@ -1214,7 +1611,8 @@ app.post('/api/tickets', authMiddleware, (req, res) => {
         snapshot: req.body.snapshot || ''
     });
     logAudit(`${req.user.name} (${req.user.role})`, 'New Help Ticket', `${ticket.id} (${ticket.hostname})`, ticket.subject);
-    broadcastTicketEvent('ticket_new', { ticket });
+    broadcastOnDutyEvent('ticket_new', { ticket });
+    notifyOnDutyForTicket(ticket);
     res.json({ success: true, ticket });
 });
 
@@ -1245,7 +1643,7 @@ app.post('/api/tickets/:id/reply', authMiddleware, (req, res) => {
     saveTicketsToDisk();
 
     logAudit(`${req.user.name} (${req.user.role})`, 'Ticket Reply', `${ticket.id} (${ticket.hostname})`, text.slice(0, 80));
-    broadcastTicketEvent('ticket_update', { ticket });
+    broadcastOnDutyEvent('ticket_update', { ticket });
 
     // Deliver real-time Win32 Pop-up Notification to user's Windows device
     const sock = ticket.deviceId ? agentSockets.get(ticket.deviceId) : null;
@@ -1272,7 +1670,7 @@ app.post('/api/tickets/:id/reply', authMiddleware, (req, res) => {
             ticket.messages.push(demoReply);
             ticket.updatedAt = demoReply.timestamp;
             saveTicketsToDisk();
-            broadcastTicketEvent('ticket_update', { ticket });
+            broadcastOnDutyEvent('ticket_update', { ticket });
         }, 950);
     }
 
@@ -1293,7 +1691,7 @@ app.patch('/api/tickets/:id', authMiddleware, (req, res) => {
     ticket.updatedAt = new Date().toISOString();
     saveTicketsToDisk();
     logAudit(`${req.user.name} (${req.user.role})`, 'Ticket Update', ticket.id, `Status: ${ticket.status}`);
-    broadcastTicketEvent('ticket_update', { ticket });
+    broadcastOnDutyEvent('ticket_update', { ticket });
     res.json({ success: true, ticket });
 });
 
@@ -1305,7 +1703,7 @@ app.delete('/api/tickets/:id', authMiddleware, (req, res) => {
     const [removed] = ticketsStore.splice(idx, 1);
     saveTicketsToDisk();
     logAudit(`${req.user.name} (${req.user.role})`, 'Delete Ticket', removed.id, removed.subject);
-    broadcastTicketEvent('ticket_deleted', { id: removed.id });
+    broadcastOnDutyEvent('ticket_deleted', { id: removed.id });
     res.json({ success: true, deletedId: removed.id });
 });
 
@@ -1316,6 +1714,7 @@ app.get('/api/scripts', authMiddleware, (req, res) => {
 
 app.post('/api/scripts', authMiddleware, (req, res) => {
     const name = String(req.body.name || '').trim().slice(0, 80);
+    const category = String(req.body.category || 'General').trim().slice(0, 40) || 'General';
     const description = String(req.body.description || '').trim().slice(0, 240);
     const command = String(req.body.command || '').trim().slice(0, 16000);
     const timeoutSec = Math.max(5, Math.min(300, Number(req.body.timeoutSec || 30) || 30));
@@ -1328,6 +1727,7 @@ app.post('/api/scripts', authMiddleware, (req, res) => {
     const script = {
         id: 'SCR-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
         name,
+        category,
         description,
         command,
         timeoutSec,
@@ -1337,7 +1737,7 @@ app.post('/api/scripts', authMiddleware, (req, res) => {
     };
     scriptsStore.unshift(script);
     saveScriptsToDisk();
-    logAudit(`${req.user.name} (${req.user.role})`, 'Save Script', script.name, `${command.slice(0, 80)}`);
+    logAudit(`${req.user.name} (${req.user.role})`, 'Save Script', script.name, `[${category}] ${command.slice(0, 80)}`);
     res.status(201).json({ success: true, script });
 });
 
@@ -1347,6 +1747,7 @@ app.put('/api/scripts/:id', authMiddleware, (req, res) => {
         return res.status(404).json({ error: 'Script not found' });
     }
     const name = typeof req.body.name === 'string' ? req.body.name.trim().slice(0, 80) : script.name;
+    const category = typeof req.body.category === 'string' ? (req.body.category.trim().slice(0, 40) || 'General') : (script.category || 'General');
     const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 240) : script.description;
     const command = typeof req.body.command === 'string' ? req.body.command.trim().slice(0, 16000) : script.command;
     const timeoutSec = req.body.timeoutSec !== undefined
@@ -1358,12 +1759,13 @@ app.put('/api/scripts/:id', authMiddleware, (req, res) => {
     }
 
     script.name = name;
+    script.category = category;
     script.description = description;
     script.command = command;
     script.timeoutSec = timeoutSec;
     script.updatedAt = new Date().toISOString();
     saveScriptsToDisk();
-    logAudit(`${req.user.name} (${req.user.role})`, 'Update Script', script.name, `${timeoutSec}s`);
+    logAudit(`${req.user.name} (${req.user.role})`, 'Update Script', script.name, `[${category}] ${timeoutSec}s`);
     res.json({ success: true, script });
 });
 
@@ -1383,8 +1785,9 @@ app.post('/api/scripts/run', authMiddleware, (req, res) => {
     const scriptName = String(req.body.name || (saved && saved.name) || 'Ad-hoc PowerShell Script').trim().slice(0, 80);
     const command = String(req.body.command || (saved && saved.command) || '').trim().slice(0, 16000);
     const timeoutSec = Math.max(5, Math.min(300, Number(req.body.timeoutSec ?? (saved && saved.timeoutSec) ?? 30) || 30));
-    const targetType = ['tag', 'selected', 'all'].includes(req.body.targetType) ? req.body.targetType : 'tag';
+    const targetType = ['tag', 'selected', 'single', 'all'].includes(req.body.targetType) ? req.body.targetType : 'tag';
     const targetTag = String(req.body.tag || '').trim();
+    const singleDeviceId = String(req.body.deviceId || (Array.isArray(req.body.deviceIds) && req.body.deviceIds[0]) || '').trim();
     const selectedIds = new Set(Array.isArray(req.body.deviceIds) ? req.body.deviceIds.map(String) : []);
 
     if (!command) {
@@ -1402,6 +1805,16 @@ app.post('/api/scripts/run', authMiddleware, (req, res) => {
         const tagLower = targetTag.toLowerCase();
         targets = onlineDevices.filter(d => Array.isArray(d.tags) && d.tags.some(t => String(t.label || '').toLowerCase() === tagLower));
         targetSummary = `Tag: ${targetTag}`;
+    } else if (targetType === 'single') {
+        if (!singleDeviceId) {
+            return res.status(400).json({ error: 'Select an online PC to target' });
+        }
+        const one = onlineDevices.find(d => d.id === singleDeviceId);
+        if (!one) {
+            return res.status(400).json({ error: 'Selected PC is offline or not found' });
+        }
+        targets = [one];
+        targetSummary = `Single PC: ${one.alias || one.hostname}`;
     } else if (targetType === 'selected') {
         targets = onlineDevices.filter(d => selectedIds.has(d.id));
         targetSummary = `${targets.length} selected PC(s)`;
@@ -1504,8 +1917,95 @@ app.post('/api/scripts/run', authMiddleware, (req, res) => {
     res.status(201).json({ success: true, run });
 });
 
+// Duty-Gated Health Alerts & SMTP Configuration APIs
+app.get('/api/alerts', authMiddleware, (req, res) => {
+    if (!isUserOnDuty(req.user.id)) {
+        return res.json({ alerts: [], offDuty: true });
+    }
+    res.json({ alerts: alertsLog, offDuty: false });
+});
+
+app.get('/api/admin/alerts/config', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    res.json({
+        config: {
+            enabled: alertsConfig.enabled,
+            cpuThreshold: alertsConfig.cpuThreshold,
+            ramThreshold: alertsConfig.ramThreshold,
+            diskThreshold: alertsConfig.diskThreshold,
+            sustainedSamples: alertsConfig.sustainedSamples,
+            cooldownMinutes: alertsConfig.cooldownMinutes,
+            notifyTicketsByEmail: alertsConfig.notifyTicketsByEmail,
+            smtp: {
+                host: alertsConfig.smtp.host,
+                port: alertsConfig.smtp.port,
+                secure: Boolean(alertsConfig.smtp.secure),
+                user: alertsConfig.smtp.user,
+                hasPass: Boolean(alertsConfig.smtp.pass),
+                from: alertsConfig.smtp.from
+            }
+        },
+        onDutyRecipients: getOnDutyEmailRecipients(),
+        alerts: alertsLog
+    });
+});
+
+app.put('/api/admin/alerts/config', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    const b = req.body || {};
+    alertsConfig.enabled = b.enabled !== undefined ? Boolean(b.enabled) : alertsConfig.enabled;
+    if (b.cpuThreshold !== undefined) alertsConfig.cpuThreshold = Math.max(50, Math.min(99, Number(b.cpuThreshold) || 90));
+    if (b.ramThreshold !== undefined) alertsConfig.ramThreshold = Math.max(50, Math.min(99, Number(b.ramThreshold) || 90));
+    if (b.diskThreshold !== undefined) alertsConfig.diskThreshold = Math.max(50, Math.min(99, Number(b.diskThreshold) || 90));
+    if (b.sustainedSamples !== undefined) alertsConfig.sustainedSamples = Math.max(1, Math.min(20, Number(b.sustainedSamples) || 3));
+    if (b.cooldownMinutes !== undefined) alertsConfig.cooldownMinutes = Math.max(1, Math.min(1440, Number(b.cooldownMinutes) || 15));
+    if (b.notifyTicketsByEmail !== undefined) alertsConfig.notifyTicketsByEmail = Boolean(b.notifyTicketsByEmail);
+
+    if (b.smtp && typeof b.smtp === 'object') {
+        if (b.smtp.host !== undefined) alertsConfig.smtp.host = sanitizeHeaderVal(b.smtp.host).slice(0, 120);
+        if (b.smtp.port !== undefined) alertsConfig.smtp.port = Math.max(1, Math.min(65535, Number(b.smtp.port) || 587));
+        if (b.smtp.secure !== undefined) alertsConfig.smtp.secure = Boolean(b.smtp.secure);
+        if (b.smtp.user !== undefined) alertsConfig.smtp.user = sanitizeHeaderVal(b.smtp.user).slice(0, 160);
+        if (b.smtp.from !== undefined) alertsConfig.smtp.from = sanitizeHeaderVal(b.smtp.from).slice(0, 160);
+        if (b.smtp.clearPass) {
+            alertsConfig.smtp.pass = '';
+        } else if (typeof b.smtp.pass === 'string' && b.smtp.pass && b.smtp.pass !== '********') {
+            alertsConfig.smtp.pass = b.smtp.pass;
+        }
+    }
+
+    saveAlertsConfigToDisk();
+    logAudit(`${req.user.name} (admin)`, 'Update Alert Settings', alertsConfig.smtp.host || 'Local Monitor', `Disk>=${alertsConfig.diskThreshold}% CPU>=${alertsConfig.cpuThreshold}% RAM>=${alertsConfig.ramThreshold}%`);
+    res.json({ success: true });
+});
+
+app.post('/api/admin/alerts/test-email', authMiddleware, adminOnlyMiddleware, async (req, res) => {
+    const recipients = getOnDutyEmailRecipients();
+    if (recipients.length === 0) {
+        return res.status(400).json({ error: 'No technicians or admins are currently On Duty with a valid email.' });
+    }
+    if (!alertsConfig.smtp.host) {
+        return res.status(400).json({ error: 'Configure SMTP host first before sending a test alert email.' });
+    }
+    try {
+        await sendSmtpMail({
+            host: alertsConfig.smtp.host,
+            port: alertsConfig.smtp.port,
+            secure: alertsConfig.smtp.secure,
+            user: alertsConfig.smtp.user,
+            pass: alertsConfig.smtp.pass,
+            from: alertsConfig.smtp.from || alertsConfig.smtp.user,
+            toList: recipients,
+            subject: '[FleetDeck] Test On-Duty Alert Email',
+            textBody: `FleetDeck SMTP test succeeded.\nTriggered by: ${req.user.name}\nActive On-Duty recipients: ${recipients.join(', ')}`
+        });
+        logAudit(`${req.user.name} (admin)`, 'SMTP Test Email', recipients.join(', '), 'Delivered cleanly');
+        res.json({ success: true, recipients });
+    } catch (err) {
+        res.status(502).json({ error: err.message });
+    }
+});
+
 // SPA UI routes so direct loads and page refreshes preserve route paths
-const uiRoutes = ['/', '/fleet', '/tickets', '/scripts', '/admin', '/admin/team', '/admin/devices', '/admin/keys', '/admin/audit'];
+const uiRoutes = ['/', '/fleet', '/tickets', '/scripts', '/admin', '/admin/team', '/admin/devices', '/admin/keys', '/admin/audit', '/admin/alerts'];
 app.get(uiRoutes, (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -1886,7 +2386,9 @@ wss.on('connection', (ws, req) => {
                 }
 
                 clientType = 'viewer';
-                viewerUser = sess.user;
+                const liveViewer = users.find(u => u.id === sess.user.id);
+                viewerUser = liveViewer ? toSafeUser(liveViewer) : sess.user;
+                ws.viewerUser = viewerUser;
                 viewers.add(ws);
                 console.log(`[VIEWER CONNECTED] ${viewerUser.name} (${viewerUser.role}). Active viewers: ${viewers.size}`);
                 sendDeviceListTo(ws);
@@ -1913,16 +2415,22 @@ wss.on('connection', (ws, req) => {
                 if (dev) {
                     dev.cpu = data.cpu;
                     dev.ram = data.ram;
+                    if (data.disk !== undefined) dev.disk = Number(data.disk);
+                    if (data.diskFreeGb !== undefined) dev.diskFreeGb = Number(data.diskFreeGb);
                     if (typeof data.elevated === 'boolean') dev.elevated = data.elevated;
                     if (data.desktop) dev.desktop = String(data.desktop);
                     dev.status = 'online';
                     dev.lastSeen = Date.now();
+
+                    evaluateDeviceTelemetryAlerts(dev, data);
 
                     const payload = JSON.stringify({
                         type: 'telemetry',
                         id: clientId,
                         cpu: data.cpu,
                         ram: data.ram,
+                        disk: dev.disk,
+                        diskFreeGb: dev.diskFreeGb,
                         elevated: dev.elevated,
                         desktop: dev.desktop
                     });
@@ -1994,7 +2502,8 @@ wss.on('connection', (ws, req) => {
                 });
                 logAudit(ticket.requester, 'Ctrl+H Help Request', `${ticket.id} (${ticket.hostname})`, ticket.subject);
                 try { ws.send(JSON.stringify({ type: 'ticket_created', ticket })); } catch {}
-                broadcastTicketEvent('ticket_new', { ticket });
+                broadcastOnDutyEvent('ticket_new', { ticket });
+                notifyOnDutyForTicket(ticket);
                 return;
             }
 
@@ -2014,7 +2523,7 @@ wss.on('connection', (ws, req) => {
                 ticket.updatedAt = msg.timestamp;
                 saveTicketsToDisk();
                 logAudit(msg.author, 'Ticket User Reply', ticket.id, text.slice(0, 80));
-                broadcastTicketEvent('ticket_update', { ticket });
+                broadcastOnDutyEvent('ticket_update', { ticket });
                 return;
             }
 

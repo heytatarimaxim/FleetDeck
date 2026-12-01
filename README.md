@@ -6,9 +6,9 @@ Self-hosted remote desktop and fleet controller for Windows machines, built on N
 
 ## What's in here
 
-- `server/server.js`: Node/Express hub and WebSocket relay (`ws`). Handles user accounts (`users.json`), persistent sessions (`sessions.json`), enrollment tokens (`tokens.json`), device notes/tags (`device_meta.json`), help desk tickets (`tickets.json`), saved PowerShell playbooks (`scripts.json`, `script_runs.json`), audit logs, and an optional demo machine (`DEMO-WORKSTATION-01`).
-- `server/public/index.html`: Web UI with live screen view (JPEG / optional WebRTC + audio), remote mouse/keyboard + mobile touch, ConPTY PowerShell via `xterm.js`, clipboard sync, device aliases/tags/notes, `/tickets` help desk queue, `/scripts` bulk runner, and admin pages.
-- `agent/agent.py`: Windows Python agent (`mss`, `opencv-python`, `psutil`, `websockets`, optional `soundcard`/`aiortc`). Includes a `LocalSystem` service mode (`--service`) for UAC prompts and lock screens, a global `Ctrl+H` hotkey dialog for help desk tickets, and non-blocking bulk PowerShell execution (`script_run`).
+- `server/server.js`: Node/Express hub and WebSocket relay (`ws`). Handles user accounts (`users.json`), technician On-Duty / Off-Duty state, persistent sessions (`sessions.json`), enrollment tokens (`tokens.json`), device notes/tags (`device_meta.json`), help desk tickets (`tickets.json`), saved PowerShell playbooks (`scripts.json`, `script_runs.json`), telemetry threshold alerts + SMTP delivery (`alerts_config.json`, `alerts_log.json`), audit logs, and an optional demo machine (`DEMO-WORKSTATION-01`).
+- `server/public/index.html`: Web UI with live screen view (JPEG / optional WebRTC + audio), remote mouse/keyboard + mobile touch, ConPTY PowerShell + inline Scripts tab, clipboard sync, device aliases/tags/notes, `/tickets` help desk queue, `/scripts` runner, and `/admin/*` pages (`/admin/alerts`).
+- `agent/agent.py`: Windows Python agent (`mss`, `opencv-python`, `psutil`, `websockets`, optional `soundcard`/`aiortc`). Includes a `LocalSystem` service mode (`--service`) for UAC prompts and lock screens, CPU/RAM/disk telemetry, a global `Ctrl+H` hotkey dialog for help desk tickets, and non-blocking bulk PowerShell execution (`script_run`).
 
 See [CHANGELOG.md](CHANGELOG.md) for release history.
 
@@ -42,7 +42,7 @@ python agent.py --hub ws://<hub-ip>:3030 --token <enrollment-token>
 
 ## Reverse proxy
 
-If exposing FleetDeck outside a local network, put Nginx or Caddy in front of it for HTTPS/WSS and forward `X-Forwarded-Proto: https` so generated install commands use `https://` and `wss://`. Runtime files (`users.json`, `tokens.json`, `sessions.json`, `devices.json`, `device_meta.json`, `tickets.json`, `scripts.json`, `script_runs.json`, `.env`) are gitignored.
+If exposing FleetDeck outside a local network, put Nginx or Caddy in front of it for HTTPS/WSS and forward `X-Forwarded-Proto: https` so generated install commands use `https://` and `wss://`. Runtime files (`users.json`, `tokens.json`, `sessions.json`, `devices.json`, `device_meta.json`, `tickets.json`, `scripts.json`, `script_runs.json`, `alerts_config.json`, `alerts_log.json`, `.env`) are gitignored.
 
 ## License
 
