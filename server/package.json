@@ -1,6 +1,6 @@
 {
   "name": "fleetdeck-server",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "Self-hosted FleetDeck RMM hub, dashboard, and WebSocket stream broker",
   "main": "server.js",
   "scripts": {

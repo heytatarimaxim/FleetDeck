@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.5.0 — Interactive ConPTY Terminal, Clipboard Sync, OS Macros & Mobile Touch Controls
+- **Interactive PTY Shell (`agent/agent.py`, `server/public/index.html`):** Replaced the stateless single-command box with a live `xterm.js` + `FitAddon` terminal backed by Windows `CreatePseudoConsole` (`ConPTY`) with `subprocess.Popen` fallback, supporting persistent working directory (`cd`), tab completion, `Ctrl+C` (`^C`), terminal resize (`pty_resize`), process restart, and quick action shortcuts (`ps`, `ip`, `cls`).
+- **Bi-Directional Clipboard Sync (`agent/agent.py`, `server/server.js`, `server/public/index.html`):** Added Win32 `CF_UNICODETEXT` clipboard get/set and sequence-number change polling during live inspection, paired with a dashboard Clipboard popover (`Send to PC`, `Pull from PC`, `Auto-sync`) that works over both HTTP and HTTPS.
+- **OS Shortcut Macros & Mobile Input Controls (`agent/agent.py`, `server/public/index.html`):** Added the `Keys` dropdown (`Win`, `Win+R`, `Alt+Tab`, `Ctrl+Shift+Esc`, `Win+D`, `Win+E`, `Ctrl+C`, `Ctrl+V`, `Win+L`) injected via Win32 `SendInput`, single-finger touch gestures on the live stream (drag to move, tap to left-click, 500ms hold to right-click), and a soft-keyboard bridge (`Keyboard` button -> `input_text`).
+
 ## v2.4.1 — Persistent Sessions & Mobile Responsive UI
 - **Persistent Login (`server/sessions.json`):** Authenticated dashboard sessions now persist to disk across hub restarts, PM2 reloads, server reboots, and browser refreshes (default 30-day TTL via `FLEETDECK_SESSION_TTL_DAYS`), with automatic session revocation on logout, expiry, or user deletion.
 - **Resilient Client Restore (`server/public/index.html`):** Temporary hub unavailability during restarts no longer wipes saved `localStorage` tokens; the client retries `/api/auth/me` automatically.

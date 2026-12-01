@@ -720,7 +720,7 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // ----------------------------------------------------
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
-const CURRENT_AGENT_VERSION = "2.4.0";
+const CURRENT_AGENT_VERSION = "2.5.0";
 const devicesFilePath = path.join(__dirname, 'devices.json');
 const devicesRegistry = new Map(); // id -> info
 const agentSockets = new Map();    // id -> ws
@@ -1065,6 +1065,17 @@ wss.on('connection', (ws, req) => {
                 return;
             }
 
+            // 4b. Interactive PTY & Clipboard Output from Agent -> Active Viewers
+            if ((data.type === 'pty_out' || data.type === 'pty_exit' || data.type === 'clipboard_update') && clientType === 'agent') {
+                const payload = JSON.stringify({ ...data, id: clientId });
+                for (const v of viewers) {
+                    if (v.readyState === WebSocket.OPEN && v.viewerState && v.viewerState.activeId === clientId) {
+                        v.send(payload);
+                    }
+                }
+                return;
+            }
+
             // 5. Machine Control: PowerShell Execution (Both Admin & Tech allowed)
             if (data.type === 'send_cmd' && clientType === 'viewer' && viewerUser) {
                 const sock = agentSockets.get(data.targetId);
@@ -1141,6 +1152,21 @@ wss.on('connection', (ws, req) => {
                 const sock = agentSockets.get(data.targetId);
                 if (sock && sock.readyState === WebSocket.OPEN) {
                     sock.send(JSON.stringify({ type: 'input_reset' }));
+                }
+                return;
+            }
+
+            // 9a. OS Shortcut Macros, Unicode Text, Clipboard & Interactive PTY Relay
+            if (['input_macro', 'input_text', 'clipboard_set', 'clipboard_get', 'pty_start', 'pty_in', 'pty_resize', 'pty_stop'].includes(data.type) && clientType === 'viewer' && viewerUser) {
+                const sock = agentSockets.get(data.targetId);
+                if (data.type === 'pty_start' || data.type === 'input_macro') {
+                    const dev = devicesRegistry.get(data.targetId);
+                    logAudit(`${viewerUser.name} (${viewerUser.role})`, data.type === 'pty_start' ? 'Interactive PTY Start' : `Macro: ${data.macro}`, dev ? dev.hostname : data.targetId, data.type);
+                }
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    const forward = { ...data };
+                    delete forward.targetId;
+                    sock.send(JSON.stringify(forward));
                 }
                 return;
             }

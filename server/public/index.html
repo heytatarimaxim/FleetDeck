@@ -7,7 +7,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/vendor/xterm.min.css">
     <script src="/lucide.min.js"></script>
+    <script src="/vendor/xterm.min.js"></script>
+    <script src="/vendor/addon-fit.min.js"></script>
     <style>
         :root {
             /* White Enterprise Palette */
@@ -984,8 +987,140 @@
             display: block;
         }
 
+        .stream-viewport.controlling,
+        .stream-viewport.controlling .stream-canvas-holder,
+        .stream-viewport.controlling .stream-canvas-holder canvas {
+            touch-action: none;
+        }
+
         .stream-viewport.controlling .stream-canvas-holder canvas {
             cursor: crosshair;
+        }
+
+        /* Inspector Popovers (OS Key Macros & Clipboard Sync) */
+        .inspector-dropdown-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .inspector-popover {
+            display: none;
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            background: #FFFFFF;
+            border: 1px solid var(--border-light);
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+            z-index: 60;
+            padding: 6px;
+        }
+
+        .inspector-popover.open {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .keys-menu {
+            min-width: 196px;
+            gap: 2px;
+        }
+
+        .keys-menu-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            width: 100%;
+            border: none;
+            background: transparent;
+            padding: 6px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-primary);
+            cursor: pointer;
+            text-align: left;
+        }
+
+        .keys-menu-item:hover {
+            background: #F1F5F9;
+        }
+
+        .keys-menu-item kbd {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            padding: 1px 5px;
+            border-radius: 4px;
+            background: #F8FAFC;
+            border: 1px solid var(--border-light);
+            color: var(--text-secondary);
+        }
+
+        .clipboard-popover {
+            width: 280px;
+            max-width: calc(100vw - 24px);
+            padding: 10px;
+            gap: 8px;
+        }
+
+        .clipboard-popover-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11.5px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .clipboard-textarea {
+            width: 100%;
+            min-height: 76px;
+            resize: vertical;
+            border: 1px solid var(--border-light);
+            border-radius: 6px;
+            padding: 7px 9px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11.5px;
+            color: var(--text-primary);
+            background: #F8FAFC;
+            outline: none;
+        }
+
+        .clipboard-textarea:focus {
+            border-color: var(--primary);
+            background: #FFFFFF;
+        }
+
+        .clipboard-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .clipboard-actions button {
+            flex: 1;
+            justify-content: center;
+            font-size: 11.5px;
+            padding: 5px 8px;
+        }
+
+        .clipboard-status {
+            font-size: 10.5px;
+            color: var(--text-secondary);
+            min-height: 14px;
+        }
+
+        #mobile-kbd-input {
+            position: fixed;
+            left: -9999px;
+            top: 0;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            border: 0;
+            padding: 0;
         }
 
         /* Hardware Accelerated Smooth Cursor Layer */
@@ -1007,64 +1142,41 @@
             filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
         }
 
-        /* Compact PowerShell (flex: 1, max-width: 340px) */
+        /* Interactive ConPTY Shell Panel */
         .terminal-panel {
-            flex: 1;
-            min-width: 270px;
-            max-width: 340px;
+            flex: 1.15;
+            min-width: 290px;
+            max-width: 420px;
             background: #0B0F19;
             display: flex;
             flex-direction: column;
             color: #F8FAFC;
+            min-height: 0;
         }
 
         .terminal-panel-header {
-            padding: 10px 14px;
+            padding: 8px 12px;
             background: #111827;
             border-bottom: 1px solid #1F2937;
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 6px;
             font-size: 12px;
             font-weight: 600;
+            flex-shrink: 0;
         }
 
-        .terminal-output {
-            flex-grow: 1;
-            padding: 12px;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 12px;
-            line-height: 1.5;
-            overflow-y: auto;
-            color: #E2E8F0;
-            white-space: pre-wrap;
-            word-break: break-all;
+        #terminal-xterm-container {
+            flex: 1;
+            min-height: 0;
+            padding: 6px 8px;
+            background: #0B0F19;
+            overflow: hidden;
         }
 
-        .terminal-input-bar {
-            padding: 10px 12px;
-            background: #111827;
-            border-top: 1px solid #1F2937;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .terminal-prompt-sym {
-            color: #38BDF8;
-            font-family: 'JetBrains Mono', monospace;
-            font-weight: 700;
-            font-size: 12px;
-        }
-
-        .terminal-input-bar input {
-            flex-grow: 1;
-            background: transparent;
-            border: none;
-            outline: none;
-            color: #F8FAFC;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 12.5px;
+        #terminal-xterm-container .xterm {
+            height: 100%;
         }
 
         /* ---------------------------------------------------- */
@@ -1390,6 +1502,14 @@
         }
 
         @media (max-width: 640px) {
+            .inspector-popover {
+                position: fixed;
+                top: auto;
+                left: 12px;
+                right: 12px;
+                width: auto;
+                max-width: none;
+            }
             .fleet-stat-pill {
                 padding: 5px 10px;
                 font-size: 11.5px;
@@ -1870,7 +1990,7 @@
                                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                     <button class="btn-icon-action primary" id="btn-ota-broadcast" onclick="broadcastOTAUpdate()" title="Push latest agent update to all connected Windows nodes without manual work" style="font-size: 12px; padding: 6px 12px;">
                                         <i data-lucide="upload-cloud" style="width: 14px; height: 14px;"></i>
-                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.4.0</span>)</span>
+                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.5.0</span>)</span>
                                     </button>
                                     <button class="btn-primary" onclick="switchAdminTab('tokens')">
                                         <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
@@ -2023,6 +2143,55 @@
                         <span id="control-toggle-label">Remote Control: OFF</span>
                     </button>
 
+                    <!-- OS Key Macros Dropdown -->
+                    <div class="inspector-dropdown-wrap">
+                        <button class="btn-icon-action" id="btn-keys-menu" onclick="toggleKeysMenu(event)" title="Send OS Shortcut Combo" style="padding: 4px 8px; font-size: 11px;">
+                            <i data-lucide="command" style="width: 13px; height: 13px;"></i>
+                            <span>Keys</span>
+                        </button>
+                        <div class="inspector-popover keys-menu" id="keys-menu" onclick="event.stopPropagation()">
+                            <button class="keys-menu-item" onclick="sendMacro('win_key')"><span>Start Menu</span><kbd>Win</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('win_r')"><span>Run Dialog</span><kbd>Win+R</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('alt_tab')"><span>Switch Window</span><kbd>Alt+Tab</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('ctrl_shift_esc')"><span>Task Manager</span><kbd>Ctrl+Shift+Esc</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('win_d')"><span>Show Desktop</span><kbd>Win+D</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('win_e')"><span>File Explorer</span><kbd>Win+E</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('ctrl_c')"><span>Copy</span><kbd>Ctrl+C</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('ctrl_v')"><span>Paste</span><kbd>Ctrl+V</kbd></button>
+                            <button class="keys-menu-item" onclick="sendMacro('win_l')"><span>Lock Session</span><kbd>Win+L</kbd></button>
+                        </div>
+                    </div>
+
+                    <!-- Bi-directional Clipboard Sync -->
+                    <div class="inspector-dropdown-wrap">
+                        <button class="btn-icon-action" id="btn-clipboard-menu" onclick="toggleClipboardPopover(event)" title="Sync Windows Clipboard" style="padding: 4px 8px; font-size: 11px;">
+                            <i data-lucide="clipboard" style="width: 13px; height: 13px;"></i>
+                            <span>Clipboard</span>
+                        </button>
+                        <div class="inspector-popover clipboard-popover" id="clipboard-popover" onclick="event.stopPropagation()">
+                            <div class="clipboard-popover-header">
+                                <span>Windows Clipboard</span>
+                                <label style="display:inline-flex; align-items:center; gap:4px; font-weight:500; font-size:11px; cursor:pointer; color:var(--text-secondary);">
+                                    <input type="checkbox" id="clipboard-autosync" checked style="accent-color: var(--primary);">
+                                    Auto-sync
+                                </label>
+                            </div>
+                            <textarea id="clipboard-text-input" class="clipboard-textarea" placeholder="Paste text here to send, or pull current Windows clipboard..."></textarea>
+                            <div class="clipboard-actions">
+                                <button class="btn-primary" onclick="sendClipboardToPC()">Send to PC</button>
+                                <button class="btn-icon-action" onclick="pullClipboardFromPC()">Pull from PC</button>
+                            </div>
+                            <div class="clipboard-status" id="clipboard-status">Ready</div>
+                        </div>
+                    </div>
+
+                    <!-- Mobile Soft Keyboard Trigger -->
+                    <button class="btn-icon-action" id="btn-mobile-kbd" onclick="focusMobileKeyboard()" title="Open Mobile Keyboard" style="padding: 4px 8px; font-size: 11px;">
+                        <i data-lucide="keyboard" style="width: 13px; height: 13px;"></i>
+                        <span>Keyboard</span>
+                    </button>
+                    <input type="text" id="mobile-kbd-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true">
+
                     <div class="btn-group" style="margin-right: 2px;">
                         <button class="btn-icon-action lock-action" title="Lock Workstation" onclick="sendActionToActive('lock')">
                             <i data-lucide="lock" style="width: 13px; height: 13px;"></i>
@@ -2058,29 +2227,23 @@
                     </div>
                 </div>
 
-                <!-- Compact PowerShell Console (flex: 1, max-width: 340px) -->
+                <!-- Interactive ConPTY PowerShell Terminal -->
                 <div class="terminal-panel">
                     <div class="terminal-panel-header">
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <i data-lucide="terminal" style="width: 14px; height: 14px; color: #38BDF8;"></i>
-                            <span>PowerShell</span>
+                            <span>PowerShell PTY</span>
                         </div>
                         <div style="display: flex; align-items: center; gap: 4px;">
-                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="insertQuickCmd('ps')">ps</button>
-                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="insertQuickCmd('ipconfig')">ip</button>
+                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="sendPtyInterrupt()" title="Send Ctrl+C">^C</button>
+                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="runPtyQuickCmd('Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 Name,Id,CPU\r')">ps</button>
+                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="runPtyQuickCmd('ipconfig\r')">ip</button>
                             <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="clearTerminal()">cls</button>
+                            <button class="btn-icon-action" style="padding: 2px 6px; font-size: 10.5px;" onclick="restartPtySession()" title="Restart Shell">Restart</button>
                         </div>
                     </div>
 
-                    <div class="terminal-output" id="terminal-output">Windows PowerShell [FleetDeck Remote Subsystem]
-Type any PowerShell command and press Enter...
-</div>
-
-                    <div class="terminal-input-bar">
-                        <span class="terminal-prompt-sym">PS &gt;</span>
-                        <input type="text" id="terminal-input" placeholder="Execute command..." onkeydown="handleTerminalKey(event)">
-                        <button class="btn-primary" style="padding: 4px 10px; font-size: 11.5px;" onclick="submitTerminalCmd()">Run</button>
-                    </div>
+                    <div id="terminal-xterm-container"></div>
                 </div>
             </div>
         </div>
@@ -2626,7 +2789,7 @@ Type any PowerShell command and press Enter...
             }
         }
 
-        let latestServerAgentVersion = '2.4.0';
+        let latestServerAgentVersion = '2.5.0';
 
         async function loadAdminDevices() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
@@ -2891,6 +3054,18 @@ Type any PowerShell command and press Enter...
                         updateDeviceTelemetry(msg.id, msg.cpu, msg.ram);
                     } else if (msg.type === 'cmd_res') {
                         appendTerminalOutput(msg.id, msg.output, msg.error);
+                    } else if (msg.type === 'pty_out') {
+                        if (msg.id === activeInspectorId && xtermTerm) {
+                            xtermTerm.write(msg.data || '');
+                        }
+                    } else if (msg.type === 'pty_exit') {
+                        if (msg.id === activeInspectorId && xtermTerm) {
+                            xtermTerm.writeln(`\r\n\x1b[33m[Shell exited with code ${msg.code ?? 0} — click Restart to respawn]\x1b[0m`);
+                        }
+                    } else if (msg.type === 'clipboard_update') {
+                        if (msg.id === activeInspectorId) {
+                            handleRemoteClipboardUpdate(msg.text || '');
+                        }
                     } else if (msg.type === 'webrtc_answer' && peerConnection) {
                         peerConnection.setRemoteDescription(new RTCSessionDescription({
                             type: 'answer',
@@ -3321,13 +3496,31 @@ Type any PowerShell command and press Enter...
         function setupRemoteInputListeners() {
             const viewport = document.getElementById('stream-viewport');
             const canvas = document.getElementById('modal-canvas');
+            const video = document.getElementById('modal-video');
+            const holder = document.getElementById('stream-canvas-holder');
 
-            canvas.addEventListener('mousemove', (e) => {
+            function getActiveStreamRect() {
+                const surface = (webrtcActive && video && video.style.display !== 'none') ? video : canvas;
+                const rect = surface ? surface.getBoundingClientRect() : holder.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) return rect;
+                return holder.getBoundingClientRect();
+            }
+
+            function toNormalized(clientX, clientY) {
+                const rect = getActiveStreamRect();
+                const rawX = clientX - rect.left;
+                const rawY = clientY - rect.top;
+                return {
+                    rawX,
+                    rawY,
+                    normX: Math.max(0, Math.min(1, rect.width ? rawX / rect.width : 0)),
+                    normY: Math.max(0, Math.min(1, rect.height ? rawY / rect.height : 0))
+                };
+            }
+
+            holder.addEventListener('mousemove', (e) => {
                 if (!remoteControlActive) return;
-
-                const rect = canvas.getBoundingClientRect();
-                const rawX = e.clientX - rect.left;
-                const rawY = e.clientY - rect.top;
+                const { rawX, rawY, normX, normY } = toNormalized(e.clientX, e.clientY);
 
                 // Move hardware cursor on the GPU via CSS transform (144Hz zero-lag!)
                 if (remoteCursorEl) {
@@ -3335,9 +3528,6 @@ Type any PowerShell command and press Enter...
                 }
 
                 if (!activeInspectorId) return;
-
-                const normX = Math.max(0, Math.min(1, rawX / rect.width));
-                const normY = Math.max(0, Math.min(1, rawY / rect.height));
 
                 // Queue normalized coordinates for batched network dispatch (prevents CPU lock)
                 pendingMousePacket = {
@@ -3350,15 +3540,12 @@ Type any PowerShell command and press Enter...
                 };
             });
 
-            canvas.addEventListener('mousedown', (e) => {
+            holder.addEventListener('mousedown', (e) => {
                 if (!remoteControlActive || !activeInspectorId) return;
                 e.preventDefault();
                 viewport.focus();
 
-                const rect = canvas.getBoundingClientRect();
-                const normX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                const normY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-
+                const { normX, normY } = toNormalized(e.clientX, e.clientY);
                 if (ws && ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({
                         type: 'input_mouse',
@@ -3371,14 +3558,11 @@ Type any PowerShell command and press Enter...
                 }
             });
 
-            canvas.addEventListener('mouseup', (e) => {
+            holder.addEventListener('mouseup', (e) => {
                 if (!remoteControlActive || !activeInspectorId) return;
                 e.preventDefault();
 
-                const rect = canvas.getBoundingClientRect();
-                const normX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                const normY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-
+                const { normX, normY } = toNormalized(e.clientX, e.clientY);
                 if (ws && ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({
                         type: 'input_mouse',
@@ -3391,13 +3575,13 @@ Type any PowerShell command and press Enter...
                 }
             });
 
-            canvas.addEventListener('contextmenu', (e) => {
+            holder.addEventListener('contextmenu', (e) => {
                 if (remoteControlActive) {
                     e.preventDefault();
                 }
             });
 
-            canvas.addEventListener('wheel', (e) => {
+            holder.addEventListener('wheel', (e) => {
                 if (!remoteControlActive || !activeInspectorId) return;
                 e.preventDefault();
 
@@ -3411,9 +3595,152 @@ Type any PowerShell command and press Enter...
                 }
             }, { passive: false });
 
-            canvas.addEventListener('mouseleave', () => {
+            holder.addEventListener('mouseleave', () => {
                 pendingMousePacket = null;
             });
+
+            // Mobile Touch Controls (tap = left click, 500ms hold = right click, drag = cursor move)
+            let touchStartX = 0;
+            let touchStartY = 0;
+            let touchStartTime = 0;
+            let touchMoved = false;
+            let touchLongPressFired = false;
+            let touchLongPressTimer = null;
+
+            function clearTouchLongPress() {
+                if (touchLongPressTimer) {
+                    clearTimeout(touchLongPressTimer);
+                    touchLongPressTimer = null;
+                }
+            }
+
+            function dispatchMouseClick(normX, normY, button) {
+                if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+                ws.send(JSON.stringify({ type: 'input_mouse', targetId: activeInspectorId, action: 'down', x: normX, y: normY, button }));
+                ws.send(JSON.stringify({ type: 'input_mouse', targetId: activeInspectorId, action: 'up', x: normX, y: normY, button }));
+            }
+
+            holder.addEventListener('touchstart', (e) => {
+                if (!remoteControlActive || !activeInspectorId) return;
+                if (e.touches.length !== 1) {
+                    clearTouchLongPress();
+                    return;
+                }
+                e.preventDefault();
+                const t = e.touches[0];
+                touchStartX = t.clientX;
+                touchStartY = t.clientY;
+                touchStartTime = Date.now();
+                touchMoved = false;
+                touchLongPressFired = false;
+
+                const { rawX, rawY, normX, normY } = toNormalized(t.clientX, t.clientY);
+                if (remoteCursorEl) {
+                    remoteCursorEl.style.transform = `translate3d(${rawX}px, ${rawY}px, 0)`;
+                }
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({
+                        type: 'input_mouse',
+                        targetId: activeInspectorId,
+                        action: 'move',
+                        x: normX,
+                        y: normY,
+                        button: 0
+                    }));
+                }
+
+                clearTouchLongPress();
+                touchLongPressTimer = setTimeout(() => {
+                    touchLongPressFired = true;
+                    const coords = toNormalized(touchStartX, touchStartY);
+                    dispatchMouseClick(coords.normX, coords.normY, 2);
+                }, 500);
+            }, { passive: false });
+
+            holder.addEventListener('touchmove', (e) => {
+                if (!remoteControlActive || !activeInspectorId || e.touches.length !== 1) return;
+                e.preventDefault();
+                const t = e.touches[0];
+                if (Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY) > 8) {
+                    touchMoved = true;
+                    clearTouchLongPress();
+                }
+
+                const { rawX, rawY, normX, normY } = toNormalized(t.clientX, t.clientY);
+                if (remoteCursorEl) {
+                    remoteCursorEl.style.transform = `translate3d(${rawX}px, ${rawY}px, 0)`;
+                }
+                pendingMousePacket = {
+                    type: 'input_mouse',
+                    targetId: activeInspectorId,
+                    action: 'move',
+                    x: normX,
+                    y: normY,
+                    button: 0
+                };
+            }, { passive: false });
+
+            holder.addEventListener('touchend', (e) => {
+                if (!remoteControlActive || !activeInspectorId) return;
+                e.preventDefault();
+                clearTouchLongPress();
+                if (!touchMoved && !touchLongPressFired && Date.now() - touchStartTime < 450) {
+                    const touch = (e.changedTouches && e.changedTouches[0]) || { clientX: touchStartX, clientY: touchStartY };
+                    const { normX, normY } = toNormalized(touch.clientX, touch.clientY);
+                    dispatchMouseClick(normX, normY, 0);
+                }
+            }, { passive: false });
+
+            holder.addEventListener('touchcancel', () => {
+                clearTouchLongPress();
+                pendingMousePacket = null;
+            });
+
+            // Mobile hidden soft keyboard input bridge
+            const mobileKbdInput = document.getElementById('mobile-kbd-input');
+            if (mobileKbdInput) {
+                mobileKbdInput.addEventListener('input', () => {
+                    if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) {
+                        mobileKbdInput.value = '';
+                        return;
+                    }
+                    const text = mobileKbdInput.value;
+                    mobileKbdInput.value = '';
+                    if (text) {
+                        ws.send(JSON.stringify({ type: 'input_text', targetId: activeInspectorId, text }));
+                    }
+                });
+
+                mobileKbdInput.addEventListener('keydown', (e) => {
+                    if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+                    if (e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Tab' || e.key === 'Escape') {
+                        e.preventDefault();
+                        ws.send(JSON.stringify({
+                            type: 'input_key',
+                            targetId: activeInspectorId,
+                            action: 'down',
+                            key: e.key,
+                            code: e.code || e.key,
+                            ctrl: false,
+                            alt: false,
+                            shift: false
+                        }));
+                        ws.send(JSON.stringify({
+                            type: 'input_key',
+                            targetId: activeInspectorId,
+                            action: 'up',
+                            key: e.key,
+                            code: e.code || e.key,
+                            ctrl: false,
+                            alt: false,
+                            shift: false
+                        }));
+                    }
+                });
+            }
+
+            // Close inspector popovers on outside click
+            document.addEventListener('click', () => closeInspectorPopovers());
 
             window.addEventListener('blur', () => {
                 pendingMousePacket = null;
@@ -3699,8 +4026,177 @@ Type any PowerShell command and press Enter...
         }
 
         // ----------------------------------------------------
-        // Remote Console & Stream Inspector Modal
+        // Remote Console, ConPTY Shell & Macros/Clipboard
         // ----------------------------------------------------
+        let xtermTerm = null;
+        let xtermFitAddon = null;
+        let ptyResizeObserver = null;
+        let ptyResizeDebounce = null;
+
+        function closeInspectorPopovers() {
+            const keysMenu = document.getElementById('keys-menu');
+            const clipPop = document.getElementById('clipboard-popover');
+            if (keysMenu) keysMenu.classList.remove('open');
+            if (clipPop) clipPop.classList.remove('open');
+        }
+
+        function toggleKeysMenu(e) {
+            if (e) e.stopPropagation();
+            const keysMenu = document.getElementById('keys-menu');
+            const clipPop = document.getElementById('clipboard-popover');
+            if (clipPop) clipPop.classList.remove('open');
+            if (keysMenu) keysMenu.classList.toggle('open');
+        }
+
+        function toggleClipboardPopover(e) {
+            if (e) e.stopPropagation();
+            const keysMenu = document.getElementById('keys-menu');
+            const clipPop = document.getElementById('clipboard-popover');
+            if (keysMenu) keysMenu.classList.remove('open');
+            if (clipPop) clipPop.classList.toggle('open');
+        }
+
+        function sendMacro(macro) {
+            closeInspectorPopovers();
+            if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({ type: 'input_macro', targetId: activeInspectorId, macro }));
+        }
+
+        function focusMobileKeyboard() {
+            closeInspectorPopovers();
+            if (!remoteControlActive) {
+                toggleRemoteControl();
+            }
+            const input = document.getElementById('mobile-kbd-input');
+            if (input) {
+                input.focus();
+            }
+        }
+
+        async function sendClipboardToPC() {
+            if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+            const box = document.getElementById('clipboard-text-input');
+            const statusEl = document.getElementById('clipboard-status');
+            let text = box ? box.value : '';
+            if (!text && navigator.clipboard && window.isSecureContext) {
+                try {
+                    text = await navigator.clipboard.readText();
+                    if (box && text) box.value = text;
+                } catch (_) {}
+            }
+            ws.send(JSON.stringify({ type: 'clipboard_set', targetId: activeInspectorId, text }));
+            if (statusEl) statusEl.textContent = `Sent ${text.length} chars to remote PC.`;
+        }
+
+        function pullClipboardFromPC() {
+            if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+            const statusEl = document.getElementById('clipboard-status');
+            if (statusEl) statusEl.textContent = 'Requesting remote clipboard...';
+            ws.send(JSON.stringify({ type: 'clipboard_get', targetId: activeInspectorId }));
+        }
+
+        async function handleRemoteClipboardUpdate(text) {
+            const autoEl = document.getElementById('clipboard-autosync');
+            const box = document.getElementById('clipboard-text-input');
+            const statusEl = document.getElementById('clipboard-status');
+            if (autoEl && !autoEl.checked && (!box || document.getElementById('clipboard-popover')?.classList.contains('open') === false)) {
+                return;
+            }
+            if (box) box.value = text || '';
+            if (navigator.clipboard && window.isSecureContext && text) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    if (statusEl) statusEl.textContent = `Synced ${text.length} chars to browser clipboard.`;
+                    return;
+                } catch (_) {}
+            }
+            if (statusEl) statusEl.textContent = `Received ${text.length} chars from PC (HTTP mode: copy from box).`;
+        }
+
+        function initTerminal(deviceId) {
+            disposeTerminal(false);
+            const container = document.getElementById('terminal-xterm-container');
+            if (!container || typeof window.Terminal === 'undefined') return;
+
+            xtermTerm = new window.Terminal({
+                cursorBlink: true,
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 12,
+                lineHeight: 1.25,
+                scrollback: 3000,
+                theme: {
+                    background: '#0B0F19',
+                    foreground: '#E2E8F0',
+                    cursor: '#38BDF8',
+                    selectionBackground: 'rgba(56, 189, 248, 0.3)'
+                }
+            });
+
+            const FitCtor = window.FitAddon && (window.FitAddon.FitAddon || window.FitAddon);
+            if (FitCtor) {
+                xtermFitAddon = new FitCtor();
+                xtermTerm.loadAddon(xtermFitAddon);
+            }
+
+            xtermTerm.open(container);
+            setTimeout(() => {
+                if (xtermFitAddon) {
+                    try { xtermFitAddon.fit(); } catch (_) {}
+                }
+                const cols = xtermTerm ? xtermTerm.cols : 80;
+                const rows = xtermTerm ? xtermTerm.rows : 24;
+                if (ws && ws.readyState === WebSocket.OPEN && activeInspectorId === deviceId) {
+                    ws.send(JSON.stringify({ type: 'pty_start', targetId: deviceId, cols, rows }));
+                }
+            }, 60);
+
+            xtermTerm.onData((data) => {
+                if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+                ws.send(JSON.stringify({ type: 'pty_in', targetId: activeInspectorId, data }));
+            });
+
+            if (typeof ResizeObserver !== 'undefined') {
+                ptyResizeObserver = new ResizeObserver(() => {
+                    clearTimeout(ptyResizeDebounce);
+                    ptyResizeDebounce = setTimeout(fitAndResizePty, 80);
+                });
+                ptyResizeObserver.observe(container);
+            }
+        }
+
+        function fitAndResizePty() {
+            if (!xtermTerm || !xtermFitAddon) return;
+            try {
+                xtermFitAddon.fit();
+            } catch (_) {
+                return;
+            }
+            if (activeInspectorId && ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    type: 'pty_resize',
+                    targetId: activeInspectorId,
+                    cols: xtermTerm.cols,
+                    rows: xtermTerm.rows
+                }));
+            }
+        }
+
+        function disposeTerminal(sendStop = true) {
+            clearTimeout(ptyResizeDebounce);
+            if (ptyResizeObserver) {
+                try { ptyResizeObserver.disconnect(); } catch (_) {}
+                ptyResizeObserver = null;
+            }
+            if (sendStop && activeInspectorId && ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'pty_stop', targetId: activeInspectorId }));
+            }
+            if (xtermTerm) {
+                try { xtermTerm.dispose(); } catch (_) {}
+                xtermTerm = null;
+            }
+            xtermFitAddon = null;
+        }
+
         function openInspector(deviceId) {
             activeInspectorId = deviceId;
             const dev = devices.get(deviceId) || { hostname: 'Node', os: 'Windows', ip: '127.0.0.1' };
@@ -3708,21 +4204,30 @@ Type any PowerShell command and press Enter...
             document.getElementById('modal-hostname').textContent = dev.hostname;
             document.getElementById('modal-os').textContent = dev.os;
             document.getElementById('modal-ip').textContent = dev.ip;
+            closeInspectorPopovers();
+            const statusEl = document.getElementById('clipboard-status');
+            if (statusEl) statusEl.textContent = 'Ready';
 
             document.getElementById('inspector-modal').classList.add('open');
 
             sendViewerState();
             renderInspectorFrame();
             startWebRTC(deviceId);
+            initTerminal(deviceId);
             lucide.createIcons();
         }
 
         function closeInspector() {
+            const closingId = activeInspectorId;
             cleanupWebRTC();
             if (audioActive) toggleAudio();
+            disposeTerminal(Boolean(closingId));
+            closeInspectorPopovers();
+            const mobileKbd = document.getElementById('mobile-kbd-input');
+            if (mobileKbd) mobileKbd.blur();
 
-            if (activeInspectorId && ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({ type: 'input_reset', targetId: activeInspectorId }));
+            if (closingId && ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'input_reset', targetId: closingId }));
             }
             activeInspectorId = null;
             sendViewerState();
@@ -3736,43 +4241,34 @@ Type any PowerShell command and press Enter...
             document.getElementById('inspector-modal').classList.remove('open');
         }
 
-        function handleTerminalKey(e) {
-            if (e.key === 'Enter') {
-                submitTerminalCmd();
-            }
+        function sendPtyInterrupt() {
+            if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({ type: 'pty_in', targetId: activeInspectorId, data: '\x03' }));
+            if (xtermTerm) xtermTerm.focus();
         }
 
-        function insertQuickCmd(cmd) {
-            document.getElementById('terminal-input').value = cmd;
-            submitTerminalCmd();
+        function runPtyQuickCmd(cmd) {
+            if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+            ws.send(JSON.stringify({ type: 'pty_in', targetId: activeInspectorId, data: cmd }));
+            if (xtermTerm) xtermTerm.focus();
         }
 
         function clearTerminal() {
-            document.getElementById('terminal-output').textContent = 'Windows PowerShell [FleetDeck Remote Subsystem]\n';
-        }
-
-        function submitTerminalCmd() {
-            const input = document.getElementById('terminal-input');
-            const command = input.value.trim();
-            if (!command || !activeInspectorId) return;
-
-            appendTerminalOutput(activeInspectorId, `\nPS C:\\> ${command}`);
-            input.value = '';
-
-            if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify({
-                    type: 'send_cmd',
-                    targetId: activeInspectorId,
-                    command
-                }));
+            if (xtermTerm) {
+                xtermTerm.clear();
+                xtermTerm.focus();
             }
         }
 
+        function restartPtySession() {
+            if (!activeInspectorId) return;
+            initTerminal(activeInspectorId);
+        }
+
         function appendTerminalOutput(targetId, output, error) {
-            const box = document.getElementById('terminal-output');
-            if (output) box.textContent += output + '\n';
-            if (error) box.textContent += '[ERROR] ' + error + '\n';
-            box.scrollTop = box.scrollHeight;
+            if (targetId !== activeInspectorId || !xtermTerm) return;
+            if (output) xtermTerm.writeln(String(output).replace(/\n/g, '\r\n'));
+            if (error) xtermTerm.writeln('\x1b[31m[ERROR] ' + String(error).replace(/\n/g, '\r\n') + '\x1b[0m');
         }
 
         function handleFilterSearch(query) {
