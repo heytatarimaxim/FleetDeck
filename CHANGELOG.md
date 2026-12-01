@@ -1,5 +1,8 @@
 # Changelog
 
+## v2.10.1
+- Redesigned Windows desktop popups (`Ctrl+H` Help Request, ticket confirmation toast, ticket reply notifications, and live support chat) to match FleetDeck's light card theme with Win11 DWM / Win10 rounded corners, bubble threads, priority pills, and taskbar work-area anchoring.
+
 ## v2.10.0
 - Added script categories and `Single PC` device list targeting to `/scripts`, plus a new `Scripts` tab directly inside the Live Console modal.
 - Added a technician/admin Duty system (`Enter Duty` / `Leave Duty`, `POST /api/duty`, `/admin/team` duty toggle) that routes live Help Desk tickets and notification emails only to On-Duty staff.

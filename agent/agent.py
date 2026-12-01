@@ -69,7 +69,7 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.10.0"
+AGENT_VERSION = "2.10.1"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
@@ -913,12 +913,225 @@ def enqueue_input(kind, payload):
         except Exception:
             pass
 
+_FD_UI = {
+    "page": "#F8FAFC",
+    "card": "#FFFFFF",
+    "subtle": "#F1F5F9",
+    "border": "#E2E8F0",
+    "border_strong": "#CBD5E1",
+    "text": "#0F172A",
+    "secondary": "#475569",
+    "muted": "#64748B",
+    "blue": "#2563EB",
+    "blue_hover": "#1D4ED8",
+    "blue_soft": "#EFF6FF",
+    "blue_soft_fg": "#1D4ED8",
+    "emerald_bg": "#ECFDF5",
+    "emerald_fg": "#047857",
+}
+
+def _get_win_work_area(tk_root):
+    """Returns usable Windows desktop bounds excluding the taskbar."""
+    if platform.system() == "Windows" and user32:
+        try:
+            class _RECT(ctypes.Structure):
+                _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+            rc = _RECT()
+            if user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rc), 0):
+                return rc.left, rc.top, rc.right, rc.bottom
+        except Exception:
+            pass
+    sw = tk_root.winfo_screenwidth()
+    sh = tk_root.winfo_screenheight()
+    return 0, 0, sw, max(120, sh - 48)
+
+def _apply_win_rounded_corners(tk_root, radius: int = 14):
+    """Applies Windows 11 DWM rounded corners & shadow with Win10 GDI clip fallback."""
+    if platform.system() != "Windows" or not user32:
+        return
+    try:
+        tk_root.update_idletasks()
+        raw_hwnd = tk_root.winfo_id()
+        hwnd = raw_hwnd
+        try:
+            root_hwnd = user32.GetAncestor(raw_hwnd, 2)
+            if root_hwnd:
+                hwnd = root_hwnd
+        except Exception:
+            pass
+
+        win_build = 0
+        try:
+            win_build = sys.getwindowsversion().build
+        except Exception:
+            pass
+
+        # Windows 11 (build >= 22000): hardware anti-aliased DWM rounding + light border + native drop shadow
+        dwmapi = getattr(ctypes.windll, "dwmapi", None)
+        if dwmapi:
+            try:
+                pref = ctypes.c_int(2)  # DWMWCP_ROUND
+                dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
+                border_col = ctypes.c_uint32(0x00F0E8E2)  # COLORREF 0x00BBGGRR for #E2E8F0
+                dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border_col), ctypes.sizeof(border_col))
+            except Exception:
+                pass
+
+        # Windows 10 and earlier: GDI rounded region clip using physical HWND dimensions (DPI safe)
+        if win_build < 22000:
+            gdi32 = getattr(ctypes.windll, "gdi32", None)
+            if gdi32:
+                class _RECT(ctypes.Structure):
+                    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+                rc = _RECT()
+                if user32.GetWindowRect(hwnd, ctypes.byref(rc)):
+                    phys_w = max(1, rc.right - rc.left)
+                    phys_h = max(1, rc.bottom - rc.top)
+                    scale = max(1.0, phys_w / max(1, tk_root.winfo_width()))
+                    d = int(radius * 2 * scale)
+                    rgn = gdi32.CreateRoundRectRgn(0, 0, phys_w + 1, phys_h + 1, d, d)
+                    if rgn:
+                        user32.SetWindowRgn(hwnd, rgn, True)
+    except Exception:
+        pass
+
+def _draw_rounded_rect(canvas, x1, y1, x2, y2, r, **kwargs):
+    pts = [
+        x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
+        x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+        x1, y2, x1, y2 - r, x1, y1 + r, x1, y1
+    ]
+    return canvas.create_polygon(pts, smooth=True, **kwargs)
+
+def _make_rounded_button(tk, parent, text: str, command, primary: bool = True, width: int = 112, height: int = 34):
+    bg_parent = parent.cget("bg")
+    fill = _FD_UI["blue"] if primary else _FD_UI["card"]
+    hover = _FD_UI["blue_hover"] if primary else _FD_UI["subtle"]
+    fg = "#FFFFFF" if primary else _FD_UI["text"]
+    outline = "" if primary else _FD_UI["border_strong"]
+    c = tk.Canvas(parent, width=width, height=height, bg=bg_parent, highlightthickness=0, bd=0, cursor="hand2")
+    rect_id = _draw_rounded_rect(c, 1, 1, width - 2, height - 2, 16, fill=fill, outline=outline)
+    c.create_text(width // 2, height // 2, text=text, fill=fg, font=("Segoe UI", 9, "bold"))
+    c.bind("<Enter>", lambda _e: c.itemconfig(rect_id, fill=hover))
+    c.bind("<Leave>", lambda _e: c.itemconfig(rect_id, fill=fill))
+    c.bind("<Button-1>", lambda _e: command())
+    return c
+
+def _make_rounded_input(tk, parent, textvariable=None, height: int = 1, multiline: bool = False):
+    wrap = tk.Frame(parent, bg=_FD_UI["card"], highlightthickness=1, highlightbackground=_FD_UI["border_strong"], highlightcolor=_FD_UI["blue"], padx=9, pady=6)
+    if multiline:
+        w = tk.Text(wrap, height=height, bg=_FD_UI["card"], fg=_FD_UI["text"], insertbackground=_FD_UI["blue"], font=("Segoe UI", 10), bd=0, wrap="word", relief="flat")
+    else:
+        kw = {"textvariable": textvariable} if textvariable is not None else {}
+        w = tk.Entry(wrap, bg=_FD_UI["card"], fg=_FD_UI["text"], insertbackground=_FD_UI["blue"], font=("Segoe UI", 10), bd=0, relief="flat", **kw)
+    w.pack(fill="both", expand=True)
+    return wrap, w
+
+def _make_bubble_chat_log(tk, parent, bubble_wrap: int = 265):
+    outer = tk.Frame(parent, bg=_FD_UI["page"], highlightthickness=1, highlightbackground=_FD_UI["border"])
+    canvas = tk.Canvas(outer, bg=_FD_UI["page"], highlightthickness=0, bd=0)
+    canvas.pack(side="left", fill="both", expand=True)
+    inner = tk.Frame(canvas, bg=_FD_UI["page"], padx=10, pady=10)
+    win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
+
+    def _sync_width(ev):
+        canvas.itemconfig(win_id, width=ev.width)
+    canvas.bind("<Configure>", _sync_width)
+    inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.bind("<MouseWheel>", lambda ev: canvas.yview_scroll(int(-1 * (ev.delta / 120)), "units"))
+
+    def append_bubble(sender: str, body_txt: str, is_self: bool = False):
+        row = tk.Frame(inner, bg=_FD_UI["page"])
+        row.pack(fill="x", pady=(0, 8))
+        b_bg = _FD_UI["blue"] if is_self else _FD_UI["card"]
+        b_fg = "#FFFFFF" if is_self else _FD_UI["text"]
+        m_fg = "#DBEAFE" if is_self else _FD_UI["muted"]
+        b_border = _FD_UI["blue"] if is_self else _FD_UI["border"]
+        ts = time.strftime("%H:%M")
+        card = tk.Frame(row, bg=b_bg, highlightthickness=1, highlightbackground=b_border, padx=10, pady=7)
+        card.pack(anchor="e" if is_self else "w")
+        tk.Label(card, text=f"{sender}  {ts}", bg=b_bg, fg=m_fg, font=("Segoe UI", 8, "bold"), anchor="w").pack(anchor="w")
+        tk.Label(card, text=body_txt, bg=b_bg, fg=b_fg, font=("Segoe UI", 9), justify="left", wraplength=bubble_wrap, anchor="w").pack(anchor="w", pady=(2, 0))
+        inner.update_idletasks()
+        canvas.configure(scrollregion=canvas.bbox("all"))
+        canvas.yview_moveto(1.0)
+
+    return outer, append_bubble
+
+def _create_fleetdeck_window(tk, width: int, height: int, title_text: str, subtitle_text: str = "", pill_text: str = "", pill_bg: str = None, pill_fg: str = None, pos: str = "bottom_right", on_close=None):
+    root = tk.Tk()
+    root.title(title_text)
+    root.overrideredirect(True)
+    root.attributes("-topmost", True)
+    root.configure(bg=_FD_UI["card"])
+
+    wl, wt, wr, wb = _get_win_work_area(root)
+    if pos == "center":
+        x = max(wl + 12, wl + (wr - wl - width) // 2)
+        y = max(wt + 12, wt + (wb - wt - height) // 2)
+    else:
+        x = max(wl + 12, wr - width - 18)
+        y = max(wt + 12, wb - height - 18)
+    root.geometry(f"{width}x{height}+{x}+{y}")
+
+    shell = tk.Frame(root, bg=_FD_UI["card"], highlightthickness=1, highlightbackground=_FD_UI["border"])
+    shell.pack(fill="both", expand=True)
+
+    hdr = tk.Frame(shell, bg=_FD_UI["card"], padx=14, pady=11)
+    hdr.pack(fill="x")
+
+    drag = {"x": 0, "y": 0}
+    def _start_drag(ev):
+        drag["x"], drag["y"] = ev.x_root - root.winfo_x(), ev.y_root - root.winfo_y()
+    def _do_drag(ev):
+        root.geometry(f"+{ev.x_root - drag['x']}+{ev.y_root - drag['y']}")
+
+    badge = tk.Canvas(hdr, width=28, height=28, bg=_FD_UI["card"], highlightthickness=0, bd=0)
+    badge.pack(side="left", padx=(0, 10))
+    _draw_rounded_rect(badge, 0, 0, 27, 27, 12, fill=_FD_UI["blue"], outline="")
+    badge.create_text(14, 14, text="FD", fill="#FFFFFF", font=("Segoe UI", 9, "bold"))
+
+    title_col = tk.Frame(hdr, bg=_FD_UI["card"])
+    title_col.pack(side="left", fill="x", expand=True)
+    title_lbl = tk.Label(title_col, text=title_text, bg=_FD_UI["card"], fg=_FD_UI["text"], font=("Segoe UI", 10, "bold"), anchor="w")
+    title_lbl.pack(anchor="w")
+    sub_lbl = None
+    if subtitle_text is not None:
+        sub_lbl = tk.Label(title_col, text=subtitle_text, bg=_FD_UI["card"], fg=_FD_UI["muted"], font=("Segoe UI", 8), anchor="w")
+        sub_lbl.pack(anchor="w")
+
+    if pill_text:
+        p_bg = pill_bg or _FD_UI["blue_soft"]
+        p_fg = pill_fg or _FD_UI["blue_soft_fg"]
+        pill_lbl = tk.Label(hdr, text=pill_text, bg=p_bg, fg=p_fg, font=("Segoe UI", 8, "bold"), padx=8, pady=2)
+        pill_lbl.pack(side="left", padx=(6, 6))
+    else:
+        pill_lbl = None
+
+    close_fn = on_close or root.destroy
+    close_btn = tk.Label(hdr, text="×", bg=_FD_UI["card"], fg=_FD_UI["muted"], font=("Segoe UI", 13, "bold"), padx=6, pady=1, cursor="hand2")
+    close_btn.pack(side="right")
+    close_btn.bind("<Enter>", lambda _e: close_btn.config(bg=_FD_UI["subtle"], fg=_FD_UI["text"]))
+    close_btn.bind("<Leave>", lambda _e: close_btn.config(bg=_FD_UI["card"], fg=_FD_UI["muted"]))
+    close_btn.bind("<Button-1>", lambda _e: close_fn())
+
+    for drag_w in (hdr, badge, title_col, title_lbl) + ((sub_lbl,) if sub_lbl else ()):
+        drag_w.bind("<ButtonPress-1>", _start_drag)
+        drag_w.bind("<B1-Motion>", _do_drag)
+
+    tk.Frame(shell, bg=_FD_UI["border"], height=1).pack(fill="x")
+    body = tk.Frame(shell, bg=_FD_UI["page"])
+    body.pack(fill="both", expand=True)
+
+    root.after(20, lambda: _apply_win_rounded_corners(root, radius=14))
+    return root, body, title_lbl, sub_lbl, pill_lbl
+
 support_chat_queue = queue.Queue(maxsize=64)
 support_chat_started = False
 support_chat_lock = threading.Lock()
 
 def show_support_message(ws, loop, author: str, text: str, force_popup: bool = True):
-    """Displays an on-screen support chat/alert window on the desktop with two-way reply."""
+    """Displays a rounded website-styled desktop support chat window with two-way reply."""
     global support_chat_started
     if platform.system() != "Windows":
         print(f"[Support Chat] {author}: {text}")
@@ -927,32 +1140,26 @@ def show_support_message(ws, loop, author: str, text: str, force_popup: bool = T
     def _run_chat_ui():
         try:
             import tkinter as tk
-            root = tk.Tk()
-            root.title("FleetDeck Support")
-            root.geometry("380x360+40+40")
-            root.attributes("-topmost", True)
-            root.configure(bg="#0F172A")
+            root, body, _tl, _sl, _pl = _create_fleetdeck_window(
+                tk, 390, 390,
+                title_text="FleetDeck Support",
+                subtitle_text="Live Technician Chat",
+                pill_text="LIVE",
+                pill_bg=_FD_UI["blue_soft"],
+                pill_fg=_FD_UI["blue_soft_fg"],
+                pos="bottom_right"
+            )
 
-            header = tk.Label(root, text="Live Remote Support", bg="#1E293B", fg="#38BDF8",
-                              font=("Segoe UI", 10, "bold"), anchor="w", padx=12, pady=8)
-            header.pack(fill="x")
+            chat_frame, append_bubble = _make_bubble_chat_log(tk, body, bubble_wrap=250)
+            chat_frame.pack(fill="both", expand=True, padx=12, pady=(12, 8))
 
-            log = tk.Text(root, bg="#0B0F19", fg="#E2E8F0", font=("Segoe UI", 10),
-                          wrap="word", bd=0, padx=10, pady=8, state="disabled")
-            log.pack(fill="both", expand=True, padx=8, pady=(8, 4))
+            bottom = tk.Frame(body, bg=_FD_UI["card"], highlightthickness=1, highlightbackground=_FD_UI["border"], padx=10, pady=9)
+            bottom.pack(fill="x", padx=12, pady=(0, 12))
 
-            bottom = tk.Frame(root, bg="#0F172A")
-            bottom.pack(fill="x", padx=8, pady=(4, 8))
-
-            entry = tk.Entry(bottom, bg="#1E293B", fg="#F8FAFC", insertbackground="#F8FAFC",
-                             font=("Segoe UI", 10), bd=0)
-            entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 6))
-
-            def append_line(sender, msg_txt):
-                log.configure(state="normal")
-                log.insert("end", f"{sender}: {msg_txt}\n")
-                log.see("end")
-                log.configure(state="disabled")
+            row = tk.Frame(bottom, bg=_FD_UI["card"])
+            row.pack(fill="x")
+            in_wrap, entry = _make_rounded_input(tk, row, multiline=False)
+            in_wrap.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
             def send_reply(event=None):
                 reply = entry.get().strip()
@@ -960,7 +1167,7 @@ def show_support_message(ws, loop, author: str, text: str, force_popup: bool = T
                     return
                 entry.delete(0, "end")
                 local_user = os.environ.get("USERNAME", "Desktop User")
-                append_line("You", reply)
+                append_bubble("You", reply, is_self=True)
                 if ws and loop and not loop.is_closed():
                     asyncio.run_coroutine_threadsafe(
                         ws.send(json.dumps({
@@ -971,8 +1178,7 @@ def show_support_message(ws, loop, author: str, text: str, force_popup: bool = T
                         loop
                     )
 
-            btn = tk.Button(bottom, text="Send", command=send_reply, bg="#2563EB", fg="#FFFFFF",
-                            font=("Segoe UI", 9, "bold"), bd=0, padx=12, pady=5, cursor="hand2")
+            btn = _make_rounded_button(tk, row, "Send", send_reply, primary=True, width=74, height=34)
             btn.pack(side="right")
             entry.bind("<Return>", send_reply)
 
@@ -980,19 +1186,20 @@ def show_support_message(ws, loop, author: str, text: str, force_popup: bool = T
                 try:
                     while True:
                         msg_author, msg_txt, is_pop = support_chat_queue.get_nowait()
-                        append_line(msg_author, msg_txt)
+                        append_bubble(msg_author, msg_txt, is_self=False)
                         if is_pop:
                             root.deiconify()
                             root.lift()
                             root.attributes("-topmost", True)
+                            root.focus_force()
+                            entry.focus_set()
                 except queue.Empty:
                     pass
                 root.after(150, poll_queue)
 
-            root.after(100, poll_queue)
+            root.after(80, poll_queue)
             root.mainloop()
         except Exception:
-            # Native Win32 MessageBox fallback when tkinter is absent or blocked
             if user32:
                 try:
                     user32.MessageBoxW(0, f"{author}:\n\n{text}", "FleetDeck Support", 0x00040040)
@@ -1099,12 +1306,6 @@ def open_request_help_dialog():
         try:
             import tkinter as tk
             from tkinter import messagebox
-            root = tk.Tk()
-            root.title("FleetDeck Request IT Help")
-            root.geometry("430x470")
-            root.attributes("-topmost", True)
-            root.configure(bg="#F8FAFC")
-
             hostname = socket.gethostname()
             win_user = os.environ.get("USERNAME", "Employee")
             try:
@@ -1112,36 +1313,68 @@ def open_request_help_dialog():
             except Exception:
                 local_ip = "127.0.0.1"
 
-            hdr = tk.Frame(root, bg="#1D4ED8", padx=16, pady=12)
-            hdr.pack(fill="x")
-            tk.Label(hdr, text="Request IT Support", bg="#1D4ED8", fg="#FFFFFF", font=("Segoe UI", 12, "bold")).pack(anchor="w")
-            tk.Label(hdr, text=f"PC: {hostname} ({local_ip}) • User: {win_user}", bg="#1D4ED8", fg="#DBEAFE", font=("Segoe UI", 9)).pack(anchor="w")
+            root, body, _tl, _sl, _pl = _create_fleetdeck_window(
+                tk, 448, 515,
+                title_text="Request IT Help",
+                subtitle_text=f"{hostname} ({local_ip}) • {win_user}",
+                pill_text="Ctrl+H",
+                pill_bg=_FD_UI["blue_soft"],
+                pill_fg=_FD_UI["blue_soft_fg"],
+                pos="center"
+            )
+            root.bind("<Escape>", lambda _e: root.destroy())
 
-            body = tk.Frame(root, bg="#F8FAFC", padx=16, pady=12)
-            body.pack(fill="both", expand=True)
+            pad = tk.Frame(body, bg=_FD_UI["page"], padx=16, pady=14)
+            pad.pack(fill="both", expand=True)
 
-            tk.Label(body, text="Your Name", bg="#F8FAFC", fg="#334155", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            tk.Label(pad, text="Your Name", bg=_FD_UI["page"], fg=_FD_UI["secondary"], font=("Segoe UI", 9, "bold")).pack(anchor="w")
             name_var = tk.StringVar(value=win_user)
-            tk.Entry(body, textvariable=name_var, font=("Segoe UI", 10), bd=1, relief="solid").pack(fill="x", pady=(2, 8), ipady=4)
+            name_wrap, _name_entry = _make_rounded_input(tk, pad, textvariable=name_var)
+            name_wrap.pack(fill="x", pady=(4, 10))
 
-            tk.Label(body, text="Subject", bg="#F8FAFC", fg="#334155", font=("Segoe UI", 9, "bold")).pack(anchor="w")
-            subj_entry = tk.Entry(body, font=("Segoe UI", 10), bd=1, relief="solid")
-            subj_entry.pack(fill="x", pady=(2, 8), ipady=4)
-            subj_entry.focus_set()
+            tk.Label(pad, text="Subject", bg=_FD_UI["page"], fg=_FD_UI["secondary"], font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            subj_wrap, subj_entry = _make_rounded_input(tk, pad)
+            subj_wrap.pack(fill="x", pady=(4, 10))
+            root.after(60, lambda: (root.focus_force(), subj_entry.focus_set()))
 
-            tk.Label(body, text="Priority", bg="#F8FAFC", fg="#334155", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            tk.Label(pad, text="Priority", bg=_FD_UI["page"], fg=_FD_UI["secondary"], font=("Segoe UI", 9, "bold")).pack(anchor="w")
             prio_var = tk.StringVar(value="normal")
-            prio_frame = tk.Frame(body, bg="#F8FAFC")
-            prio_frame.pack(fill="x", pady=(2, 8))
-            for label, val in (("Low", "low"), ("Normal", "normal"), ("High", "high"), ("Urgent", "urgent")):
-                tk.Radiobutton(prio_frame, text=label, variable=prio_var, value=val, bg="#F8FAFC", font=("Segoe UI", 9)).pack(side="left", padx=(0, 10))
+            prio_frame = tk.Frame(pad, bg=_FD_UI["page"])
+            prio_frame.pack(fill="x", pady=(4, 10))
+            prio_styles = {
+                "low": (_FD_UI["subtle"], _FD_UI["muted"], "#94A3B8"),
+                "normal": (_FD_UI["blue_soft"], _FD_UI["blue_soft_fg"], _FD_UI["blue"]),
+                "high": ("#FFEDD5", "#C2410C", "#EA580C"),
+                "urgent": ("#FFE4E6", "#BE123C", "#E11D48"),
+            }
+            prio_btns = {}
 
-            tk.Label(body, text="What do you need help with?", bg="#F8FAFC", fg="#334155", font=("Segoe UI", 9, "bold")).pack(anchor="w")
-            desc_box = tk.Text(body, height=6, font=("Segoe UI", 10), bd=1, relief="solid", wrap="word")
-            desc_box.pack(fill="both", expand=True, pady=(2, 8))
+            def refresh_prio_pills():
+                cur = prio_var.get()
+                for val, btn_lbl in prio_btns.items():
+                    if val == cur:
+                        s_bg, s_fg, s_bdr = prio_styles[val]
+                        btn_lbl.config(bg=s_bg, fg=s_fg, highlightbackground=s_bdr)
+                    else:
+                        btn_lbl.config(bg=_FD_UI["card"], fg=_FD_UI["secondary"], highlightbackground=_FD_UI["border"])
+
+            for label, val in (("Low", "low"), ("Normal", "normal"), ("High", "high"), ("Urgent", "urgent")):
+                lbl = tk.Label(prio_frame, text=label, font=("Segoe UI", 9, "bold"), padx=12, pady=5, highlightthickness=1, cursor="hand2")
+                lbl.pack(side="left", padx=(0, 7))
+                lbl.bind("<Button-1>", lambda _e, v=val: (prio_var.set(v), refresh_prio_pills()))
+                prio_btns[val] = lbl
+            refresh_prio_pills()
+
+            tk.Label(pad, text="What do you need help with?", bg=_FD_UI["page"], fg=_FD_UI["secondary"], font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            desc_wrap, desc_box = _make_rounded_input(tk, pad, height=5, multiline=True)
+            desc_wrap.pack(fill="both", expand=True, pady=(4, 10))
 
             snap_var = tk.BooleanVar(value=True)
-            tk.Checkbutton(body, text="Include current screen snapshot with ticket", variable=snap_var, bg="#F8FAFC", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
+            tk.Checkbutton(
+                pad, text="Include current screen snapshot with ticket", variable=snap_var,
+                bg=_FD_UI["page"], fg=_FD_UI["secondary"], selectcolor=_FD_UI["card"],
+                activebackground=_FD_UI["page"], font=("Segoe UI", 9)
+            ).pack(anchor="w", pady=(0, 12))
 
             def on_submit():
                 subj = subj_entry.get().strip()
@@ -1157,10 +1390,10 @@ def open_request_help_dialog():
                 asyncio.run_coroutine_threadsafe(ws_conn.send(json.dumps(payload)), ws_loop)
                 root.destroy()
 
-            btns = tk.Frame(body, bg="#F8FAFC")
+            btns = tk.Frame(pad, bg=_FD_UI["page"])
             btns.pack(fill="x")
-            tk.Button(btns, text="Cancel", command=root.destroy, bg="#E2E8F0", fg="#0F172A", font=("Segoe UI", 9, "bold"), bd=0, padx=14, pady=7).pack(side="right", padx=(6, 0))
-            tk.Button(btns, text="Submit Request", command=on_submit, bg="#2563EB", fg="#FFFFFF", font=("Segoe UI", 9, "bold"), bd=0, padx=16, pady=7).pack(side="right")
+            _make_rounded_button(tk, btns, "Submit Request", on_submit, primary=True, width=132, height=36).pack(side="right", padx=(8, 0))
+            _make_rounded_button(tk, btns, "Cancel", root.destroy, primary=False, width=88, height=36).pack(side="right")
 
             root.mainloop()
         except Exception as e:
@@ -1171,8 +1404,42 @@ def open_request_help_dialog():
 
     threading.Thread(target=_run, daemon=True, name="FleetDeck-HelpDialog").start()
 
+def show_ticket_created_toast(ticket_id: str, subject: str = ""):
+    """Displays a brief rounded confirmation card above the Windows taskbar."""
+    if platform.system() != "Windows":
+        print(f"[FleetDeck HelpDesk] Ticket {ticket_id} submitted.")
+        return
+
+    def _run_toast():
+        try:
+            import tkinter as tk
+            root, body, _tl, _sl, _pl = _create_fleetdeck_window(
+                tk, 360, 114,
+                title_text=f"Ticket {ticket_id} Sent",
+                subtitle_text="IT team has been notified",
+                pill_text="SENT",
+                pill_bg=_FD_UI["emerald_bg"],
+                pill_fg=_FD_UI["emerald_fg"],
+                pos="bottom_right"
+            )
+            msg = tk.Label(body, text=(subject or "A technician will review your request shortly.")[:84],
+                           bg=_FD_UI["page"], fg=_FD_UI["secondary"], font=("Segoe UI", 9),
+                           anchor="w", justify="left", wraplength=324, padx=14, pady=10)
+            msg.pack(fill="both", expand=True)
+            root.bind("<Escape>", lambda _e: root.destroy())
+            root.after(4800, lambda: root.destroy())
+            root.mainloop()
+        except Exception:
+            if user32:
+                try:
+                    user32.MessageBoxW(0, f"Ticket {ticket_id} submitted!\nA technician will review your request shortly.", "FleetDeck Help Desk", 0x00040040)
+                except Exception:
+                    pass
+
+    threading.Thread(target=_run_toast, daemon=True, name="FleetDeck-TicketToast").start()
+
 def show_ticket_reply_notification(ws, loop, ticket_id: str, subject: str, author: str, text: str, status: str = "in_progress"):
-    """Displays an interactive pop-up notification on Windows when a technician replies, with inline user reply."""
+    """Displays a rounded FleetDeck-styled interactive popup above the taskbar when IT replies."""
     global ticket_reply_started
     if platform.system() != "Windows":
         print(f"[Ticket {ticket_id}] {author}: {text}")
@@ -1181,37 +1448,27 @@ def show_ticket_reply_notification(ws, loop, ticket_id: str, subject: str, autho
     def _run_popup():
         try:
             import tkinter as tk
-            root = tk.Tk()
-            root.title(f"IT Support Reply [{ticket_id}]")
-            root.attributes("-topmost", True)
-            root.configure(bg="#FFFFFF")
-            sw = root.winfo_screenwidth()
-            sh = root.winfo_screenheight()
-            w, h = 390, 290
-            root.geometry(f"{w}x{h}+{max(20, sw - w - 24)}+{max(20, sh - h - 64)}")
+            root, body, title_lbl, subj_lbl, pill_lbl = _create_fleetdeck_window(
+                tk, 400, 340,
+                title_text=f"IT Support • {ticket_id}",
+                subtitle_text=subject[:54],
+                pill_text="UPDATE",
+                pill_bg=_FD_UI["blue_soft"],
+                pill_fg=_FD_UI["blue_soft_fg"],
+                pos="bottom_right"
+            )
 
-            hdr = tk.Frame(root, bg="#0F172A", padx=12, pady=8)
-            hdr.pack(fill="x")
-            title_lbl = tk.Label(hdr, text=f"IT Support Update ({ticket_id})", bg="#0F172A", fg="#38BDF8", font=("Segoe UI", 10, "bold"))
-            title_lbl.pack(anchor="w")
-            subj_lbl = tk.Label(hdr, text=subject[:54], bg="#0F172A", fg="#E2E8F0", font=("Segoe UI", 8))
-            subj_lbl.pack(anchor="w")
+            chat_frame, append_msg = _make_bubble_chat_log(tk, body, bubble_wrap=260)
+            chat_frame.pack(fill="both", expand=True, padx=12, pady=(10, 8))
 
-            log = tk.Text(root, bg="#F8FAFC", fg="#0F172A", font=("Segoe UI", 9), wrap="word", bd=0, padx=10, pady=8, state="disabled")
-            log.pack(fill="both", expand=True, padx=8, pady=(8, 4))
-
-            bottom = tk.Frame(root, bg="#FFFFFF", padx=8, pady=6)
-            bottom.pack(fill="x")
-            entry = tk.Entry(bottom, font=("Segoe UI", 9), bd=1, relief="solid")
-            entry.pack(side="left", fill="x", expand=True, ipady=4, padx=(0, 6))
+            bottom = tk.Frame(body, bg=_FD_UI["card"], highlightthickness=1, highlightbackground=_FD_UI["border"], padx=10, pady=8)
+            bottom.pack(fill="x", padx=12, pady=(0, 12))
+            row = tk.Frame(bottom, bg=_FD_UI["card"])
+            row.pack(fill="x")
+            in_wrap, entry = _make_rounded_input(tk, row, multiline=False)
+            in_wrap.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
             current_tid = [ticket_id]
-
-            def append_msg(who, body_txt):
-                log.configure(state="normal")
-                log.insert("end", f"{who}: {body_txt}\n")
-                log.see("end")
-                log.configure(state="disabled")
 
             def send_user_reply(event=None):
                 reply = entry.get().strip()
@@ -1219,7 +1476,7 @@ def show_ticket_reply_notification(ws, loop, ticket_id: str, subject: str, autho
                     return
                 entry.delete(0, "end")
                 local_user = os.environ.get("USERNAME", "Employee")
-                append_msg("You", reply)
+                append_msg("You", reply, is_self=True)
                 if ws and loop and not loop.is_closed():
                     asyncio.run_coroutine_threadsafe(
                         ws.send(json.dumps({
@@ -1231,25 +1488,30 @@ def show_ticket_reply_notification(ws, loop, ticket_id: str, subject: str, autho
                         loop
                     )
 
-            tk.Button(bottom, text="Reply", command=send_user_reply, bg="#2563EB", fg="#FFFFFF", font=("Segoe UI", 9, "bold"), bd=0, padx=12, pady=5).pack(side="right")
+            btn = _make_rounded_button(tk, row, "Reply", send_user_reply, primary=True, width=78, height=34)
+            btn.pack(side="right")
             entry.bind("<Return>", send_user_reply)
+            root.bind("<Escape>", lambda _e: root.destroy())
 
             def poll():
                 try:
                     while True:
                         tid, subj, who, body_txt = ticket_reply_queue.get_nowait()
                         current_tid[0] = tid
-                        title_lbl.config(text=f"IT Support Update ({tid})")
-                        subj_lbl.config(text=subj[:54])
-                        append_msg(who, body_txt)
+                        title_lbl.config(text=f"IT Support • {tid}")
+                        if subj_lbl:
+                            subj_lbl.config(text=subj[:54])
+                        append_msg(who, body_txt, is_self=False)
                         root.deiconify()
                         root.lift()
                         root.attributes("-topmost", True)
+                        root.focus_force()
+                        entry.focus_set()
                 except queue.Empty:
                     pass
                 root.after(150, poll)
 
-            root.after(100, poll)
+            root.after(80, poll)
             root.mainloop()
         except Exception:
             if user32:
@@ -1592,12 +1854,9 @@ async def agent_main():
                                 )
 
                             elif msg_type == "ticket_created":
-                                t_id = data.get("ticket", {}).get("id", "TCK")
-                                if user32 and platform.system() == "Windows":
-                                    threading.Thread(
-                                        target=lambda: user32.MessageBoxW(0, f"Ticket {t_id} submitted!\nA technician will review your request shortly.", "FleetDeck Help Desk", 0x00040040),
-                                        daemon=True
-                                    ).start()
+                                t_obj = data.get("ticket", {})
+                                t_id = t_obj.get("id", "TCK")
+                                show_ticket_created_toast(t_id, t_obj.get("subject", ""))
 
                             elif msg_type == "ticket_reply":
                                 show_ticket_reply_notification(
