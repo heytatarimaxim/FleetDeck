@@ -1448,7 +1448,7 @@
             display: inline-block;
         }
 
-        #terminal-chat-view, #terminal-notes-view, #terminal-scripts-view {
+        #terminal-chat-view, #terminal-notes-view, #terminal-scripts-view, #terminal-files-view {
             display: none;
             flex: 1;
             min-height: 0;
@@ -3985,6 +3985,7 @@
                         <div class="console-tabs">
                             <button type="button" class="console-tab-btn active" id="tab-console-shell" onclick="switchConsoleTab('shell')">Shell</button>
                             <button type="button" class="console-tab-btn" id="tab-console-scripts" onclick="switchConsoleTab('scripts')">Scripts</button>
+                            <button type="button" class="console-tab-btn" id="tab-console-files" onclick="switchConsoleTab('files')">Files</button>
                             <button type="button" class="console-tab-btn" id="tab-console-chat" onclick="switchConsoleTab('chat')">
                                 Chat<span class="chat-unread-dot" id="tab-chat-dot"></span>
                             </button>
@@ -4032,6 +4033,23 @@
                             </div>
                             <div id="inline-meta-status" style="font-size: 11px; color: #38BDF8; min-height: 15px;"></div>
                         </div>
+                    </div>
+
+                    <div id="terminal-files-view" style="flex-direction:column; flex:1; min-height:0; padding:10px; gap:8px; overflow:hidden;"
+                         ondragover="event.preventDefault(); this.style.outline='2px dashed #38BDF8';"
+                         ondragleave="this.style.outline='none';"
+                         ondrop="handleConsoleFileDrop(event)">
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <button type="button" class="btn-icon-action" onclick="upConsoleFiles()" title="Parent folder" style="padding:4px 8px; font-size:11px; background:#1E293B; color:#E2E8F0; border-color:#334155;">Up</button>
+                            <input type="text" id="console-files-path" class="notes-inline-input" style="flex:1; font-size:11.5px; padding:4px 8px;" placeholder="C:\Users\..." onkeydown="if(event.key==='Enter'){event.preventDefault();loadConsoleFiles(this.value);}">
+                            <button type="button" class="btn-icon-action" onclick="loadConsoleFiles()" title="Refresh" style="padding:4px 8px; font-size:11px; background:#1E293B; color:#E2E8F0; border-color:#334155;">Refresh</button>
+                            <label class="btn-primary" style="padding:4px 10px; font-size:11px; cursor:pointer; margin:0;">
+                                Upload
+                                <input type="file" id="console-file-upload-input" style="display:none;" onchange="uploadConsoleFileInput(this)">
+                            </label>
+                        </div>
+                        <div id="console-files-status" style="font-size:11px; color:#94A3B8; min-height:14px;">Drop any file here to upload (max 8 MB)</div>
+                        <div id="console-files-list" style="flex:1; overflow-y:auto; border:1px solid #1E293B; border-radius:6px; background:#0F172A; font-size:12px;"></div>
                     </div>
 
                     <div id="terminal-scripts-view">
@@ -5165,6 +5183,39 @@
                         }
                     } else if (msg.type === 'clipboard_update') {
                         // Remote PC -> Local PC clipboard sync disabled
+                    } else if (msg.type === 'file_list_res') {
+                        if (msg.id === activeInspectorId) renderConsoleFilesList(msg);
+                    } else if (msg.type === 'file_upload_res') {
+                        if (msg.id === activeInspectorId) {
+                            const st = document.getElementById('console-files-status');
+                            if (msg.ok) {
+                                if (st) st.textContent = `Uploaded to ${msg.path}`;
+                                showToast('File Uploaded', msg.path, 'success');
+                                loadConsoleFiles();
+                            } else {
+                                if (st) st.textContent = `Upload failed: ${msg.error || 'Error'}`;
+                                showToast('Upload Failed', msg.error || 'Error', 'error');
+                            }
+                        }
+                    } else if (msg.type === 'file_download_res') {
+                        if (msg.id === activeInspectorId) {
+                            const st = document.getElementById('console-files-status');
+                            if (msg.ok && msg.dataB64) {
+                                const bin = atob(msg.dataB64);
+                                const bytes = new Uint8Array(bin.length);
+                                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                                const blob = new Blob([bytes]);
+                                const a = document.createElement('a');
+                                a.href = URL.createObjectURL(blob);
+                                a.download = msg.name || 'download.bin';
+                                a.click();
+                                URL.revokeObjectURL(a.href);
+                                if (st) st.textContent = `Downloaded ${msg.name}`;
+                            } else {
+                                if (st) st.textContent = `Download failed: ${msg.error || 'Error'}`;
+                                showToast('Download Failed', msg.error || 'Error', 'error');
+                            }
+                        }
                     } else if (msg.type === 'support_history') {
                         if (msg.id) {
                             supportChatsByDevice.set(msg.id, Array.isArray(msg.messages) ? msg.messages : []);
@@ -6967,12 +7018,105 @@
             }
         }
 
+        function loadConsoleFiles(pathOverride) {
+            if (!ws || ws.readyState !== WebSocket.OPEN || !activeInspectorId) return;
+            const pathInput = document.getElementById('console-files-path');
+            const targetPath = (pathOverride !== undefined ? pathOverride : (pathInput ? pathInput.value : '')).trim();
+            const st = document.getElementById('console-files-status');
+            if (st) st.textContent = 'Loading directory...';
+            ws.send(JSON.stringify({ type: 'file_list', targetId: activeInspectorId, reqId: String(Date.now()), path: targetPath }));
+        }
+
+        function upConsoleFiles() {
+            const pathInput = document.getElementById('console-files-path');
+            const cur = (pathInput ? pathInput.value : '').trim();
+            if (!cur) return loadConsoleFiles('');
+            const sep = cur.includes('\\') ? '\\' : '/';
+            const parts = cur.replace(/[\\/]+$/, '').split(/[\\/]/);
+            if (parts.length <= 1) return loadConsoleFiles(parts[0] + sep);
+            parts.pop();
+            let parent = parts.join(sep);
+            if (/^[A-Za-z]:$/.test(parent)) parent += '\\';
+            loadConsoleFiles(parent || sep);
+        }
+
+        function renderConsoleFilesList(msg) {
+            const pathInput = document.getElementById('console-files-path');
+            const listEl = document.getElementById('console-files-list');
+            const st = document.getElementById('console-files-status');
+            if (pathInput && msg.path) pathInput.value = msg.path;
+            if (!listEl) return;
+            if (msg.error) {
+                if (st) st.textContent = `Error: ${msg.error}`;
+                listEl.innerHTML = `<div style="padding:12px; color:#F87171;">${escapeHtml(msg.error)}</div>`;
+                return;
+            }
+            const entries = Array.isArray(msg.entries) ? msg.entries : [];
+            if (st) st.textContent = `${entries.length} item(s) — drop any file here to upload (max 8 MB)`;
+            if (entries.length === 0) {
+                listEl.innerHTML = '<div style="padding:12px; color:#64748B;">Empty folder</div>';
+                return;
+            }
+            const base = (msg.path || '').replace(/[\\/]+$/, '');
+            const sep = base.includes('\\') ? '\\' : '/';
+            listEl.innerHTML = entries.map(e => {
+                const full = `${base}${sep}${e.name}`;
+                const safeFull = escapeHtml(full).replace(/'/g, "\\'");
+                if (e.isDir) {
+                    return `<div onclick="loadConsoleFiles('${safeFull}')" style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-bottom:1px solid #1E293B; cursor:pointer; color:#93C5FD;"><span>[DIR] ${escapeHtml(e.name)}</span><span style="font-size:10.5px; color:#64748B;">Open</span></div>`;
+                }
+                const kb = e.size > 1024 * 1024 ? `${(e.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(e.size / 1024))} KB`;
+                return `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-bottom:1px solid #1E293B; color:#E2E8F0;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(e.name)}</span><div style="display:flex; align-items:center; gap:8px; flex-shrink:0;"><span style="font-size:10.5px; color:#64748B;">${kb}</span><button type="button" class="btn-icon-action" onclick="downloadConsoleFile('${safeFull}')" style="padding:2px 7px; font-size:10.5px; background:#1E293B; color:#E2E8F0; border-color:#334155;">Download</button></div></div>`;
+            }).join('');
+        }
+
+        function downloadConsoleFile(fullPath) {
+            if (!ws || ws.readyState !== WebSocket.OPEN || !activeInspectorId) return;
+            const st = document.getElementById('console-files-status');
+            if (st) st.textContent = `Downloading ${fullPath}...`;
+            ws.send(JSON.stringify({ type: 'file_download', targetId: activeInspectorId, reqId: String(Date.now()), path: fullPath }));
+        }
+
+        function handleConsoleFileDrop(ev) {
+            ev.preventDefault();
+            const view = document.getElementById('terminal-files-view');
+            if (view) view.style.outline = 'none';
+            const files = ev.dataTransfer && ev.dataTransfer.files;
+            if (files && files.length > 0) uploadConsoleFile(files[0]);
+        }
+
+        function uploadConsoleFileInput(input) {
+            if (input.files && input.files.length > 0) {
+                uploadConsoleFile(input.files[0]);
+                input.value = '';
+            }
+        }
+
+        function uploadConsoleFile(file) {
+            if (!ws || ws.readyState !== WebSocket.OPEN || !activeInspectorId || !file) return;
+            if (file.size > 8 * 1024 * 1024) {
+                showToast('File Too Large', 'Max 8 MB per file transfer', 'error');
+                return;
+            }
+            const pathInput = document.getElementById('console-files-path');
+            const destDir = (pathInput ? pathInput.value : '').trim();
+            const st = document.getElementById('console-files-status');
+            if (st) st.textContent = `Uploading ${file.name}...`;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const b64 = String(reader.result || '').split(',')[1] || '';
+                ws.send(JSON.stringify({ type: 'file_upload', targetId: activeInspectorId, reqId: String(Date.now()), path: destDir, name: file.name, dataB64: b64 }));
+            };
+            reader.readAsDataURL(file);
+        }
+
         function switchConsoleTab(tabName) {
             activeConsoleTab = tabName;
             const shellEl = document.getElementById('terminal-xterm-container');
             const chatEl = document.getElementById('terminal-chat-view');
             const notesEl = document.getElementById('terminal-notes-view');
             const scriptsEl = document.getElementById('terminal-scripts-view');
+            const filesEl = document.getElementById('terminal-files-view');
             const quickEl = document.getElementById('shell-quick-actions');
 
             document.querySelectorAll('.console-tab-btn').forEach(b => b.classList.remove('active'));
@@ -6983,6 +7127,7 @@
             if (chatEl) chatEl.style.display = tabName === 'chat' ? 'flex' : 'none';
             if (notesEl) notesEl.style.display = tabName === 'notes' ? 'flex' : 'none';
             if (scriptsEl) scriptsEl.style.display = tabName === 'scripts' ? 'flex' : 'none';
+            if (filesEl) filesEl.style.display = tabName === 'files' ? 'flex' : 'none';
 
             if (tabName === 'chat') {
                 document.getElementById('tab-chat-dot')?.classList.remove('show');
@@ -6991,6 +7136,8 @@
                 setTimeout(() => document.getElementById('support-chat-input')?.focus(), 40);
             } else if (tabName === 'scripts') {
                 loadConsoleScripts();
+            } else if (tabName === 'files') {
+                loadConsoleFiles();
             } else if (tabName === 'shell') {
                 setTimeout(fitAndResizePty, 40);
             }

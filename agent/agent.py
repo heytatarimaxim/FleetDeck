@@ -2013,6 +2013,90 @@ async def agent_main():
                                     "text": clip_txt if clip_txt is not None else ""
                                 }))
 
+                            elif msg_type == "file_list":
+                                req_id = data.get("reqId", "")
+                                req_path = str(data.get("path") or "").strip()
+                                if not req_path:
+                                    req_path = os.path.expanduser("~")
+                                try:
+                                    norm_p = os.path.abspath(req_path)
+                                    entries = []
+                                    with os.scandir(norm_p) as it:
+                                        for entry in it:
+                                            try:
+                                                st = entry.stat(follow_symlinks=False)
+                                                entries.append({
+                                                    "name": entry.name,
+                                                    "isDir": entry.is_dir(follow_symlinks=False),
+                                                    "size": 0 if entry.is_dir(follow_symlinks=False) else st.st_size,
+                                                    "mtime": int(st.st_mtime * 1000)
+                                                })
+                                            except Exception:
+                                                pass
+                                    entries.sort(key=lambda e: (not e["isDir"], e["name"].lower()))
+                                    await ws.send(json.dumps({
+                                        "type": "file_list_res",
+                                        "reqId": req_id,
+                                        "path": norm_p,
+                                        "entries": entries[:400]
+                                    }))
+                                except Exception as fe:
+                                    await ws.send(json.dumps({
+                                        "type": "file_list_res",
+                                        "reqId": req_id,
+                                        "path": req_path,
+                                        "entries": [],
+                                        "error": str(fe)
+                                    }))
+
+                            elif msg_type == "file_upload":
+                                req_id = data.get("reqId", "")
+                                dest_dir = str(data.get("path") or os.path.expanduser("~")).strip()
+                                fname = os.path.basename(str(data.get("name") or "upload.bin"))
+                                raw_b64 = data.get("dataB64") or ""
+                                try:
+                                    dest_path = os.path.join(os.path.abspath(dest_dir), fname)
+                                    with open(dest_path, "wb") as f:
+                                        f.write(base64.b64decode(raw_b64))
+                                    await ws.send(json.dumps({
+                                        "type": "file_upload_res",
+                                        "reqId": req_id,
+                                        "ok": True,
+                                        "path": dest_path
+                                    }))
+                                except Exception as fe:
+                                    await ws.send(json.dumps({
+                                        "type": "file_upload_res",
+                                        "reqId": req_id,
+                                        "ok": False,
+                                        "error": str(fe)
+                                    }))
+
+                            elif msg_type == "file_download":
+                                req_id = data.get("reqId", "")
+                                fpath = str(data.get("path") or "").strip()
+                                try:
+                                    abs_p = os.path.abspath(fpath)
+                                    fsize = os.path.getsize(abs_p)
+                                    if fsize > 8 * 1024 * 1024:
+                                        raise ValueError("File exceeds 8 MB WebSocket transfer limit")
+                                    with open(abs_p, "rb") as f:
+                                        b64_data = base64.b64encode(f.read()).decode("ascii")
+                                    await ws.send(json.dumps({
+                                        "type": "file_download_res",
+                                        "reqId": req_id,
+                                        "ok": True,
+                                        "name": os.path.basename(abs_p),
+                                        "dataB64": b64_data
+                                    }))
+                                except Exception as fe:
+                                    await ws.send(json.dumps({
+                                        "type": "file_download_res",
+                                        "reqId": req_id,
+                                        "ok": False,
+                                        "error": str(fe)
+                                    }))
+
                             elif msg_type == "pty_start":
                                 if pty_session:
                                     pty_session.close()

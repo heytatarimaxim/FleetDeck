@@ -2729,8 +2729,8 @@ wss.on('connection', (ws, req) => {
                 return;
             }
 
-            // 4b. Interactive PTY & Clipboard Output from Agent -> Active Viewers
-            if ((data.type === 'pty_out' || data.type === 'pty_exit' || data.type === 'clipboard_update') && clientType === 'agent') {
+            // 4b. Interactive PTY, Clipboard & File Transfer Output from Agent -> Active Viewers
+            if ((data.type === 'pty_out' || data.type === 'pty_exit' || data.type === 'clipboard_update' || data.type === 'file_list_res' || data.type === 'file_upload_res' || data.type === 'file_download_res') && clientType === 'agent') {
                 const payload = JSON.stringify({ ...data, id: clientId });
                 for (const v of viewers) {
                     if (v.readyState === WebSocket.OPEN && v.viewerState && v.viewerState.activeId === clientId) {
@@ -2900,8 +2900,8 @@ wss.on('connection', (ws, req) => {
                 return;
             }
 
-            // 9a. OS Shortcut Macros, Unicode Text, Clipboard & Interactive PTY Relay
-            if (['input_macro', 'input_text', 'clipboard_set', 'clipboard_get', 'pty_start', 'pty_in', 'pty_resize', 'pty_stop'].includes(data.type) && clientType === 'viewer' && viewerUser) {
+            // 9a. OS Shortcut Macros, Unicode Text, Clipboard, File Transfer & Interactive PTY Relay
+            if (['input_macro', 'input_text', 'clipboard_set', 'clipboard_get', 'pty_start', 'pty_in', 'pty_resize', 'pty_stop', 'file_list', 'file_upload', 'file_download'].includes(data.type) && clientType === 'viewer' && viewerUser) {
                 if (data.targetId === DEMO_DEVICE_ID && handleDemoDeviceMessage(ws, data, viewerUser)) return;
                 const sock = agentSockets.get(data.targetId);
                 if (data.type === 'pty_start' || data.type === 'input_macro') {
