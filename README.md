@@ -6,9 +6,11 @@ Self-hosted remote monitoring and management (RMM) hub and Windows desktop agent
 
 ## Architecture
 
-- **Central Hub (`server/server.js`)** — Express + WebSocket broker (`ws`) with scrypt-hashed RBAC accounts, persistent enrollment tokens, OTA agent updates, ping/pong stale-socket reaping, and send-buffer backpressure protection.
-- **Web Dashboard (`server/public/index.html`)** — Role-based fleet grid, single-slot `ImageBitmap` video decoder, optional WebRTC H.264 video + Web Audio API playback, live console, and `/admin` management panel.
-- **Windows Agent (`agent/agent.py`)** — Python 3.10+ client using `mss`, `opencv-python`, `psutil`, `websockets`, optional `soundcard` (WASAPI loopback), and optional `aiortc` (WebRTC).
+- **Central Hub (`server/server.js`)** — Express + WebSocket broker (`ws`) with scrypt-hashed RBAC accounts, disk-persisted sessions (`sessions.json`), persistent enrollment tokens, `stream_demand` capture gating, OTA agent updates, ping/pong stale-socket reaping, and send-buffer backpressure protection.
+- **Web Dashboard (`server/public/index.html`)** — Responsive desktop/mobile fleet grid, single-slot `ImageBitmap` video decoder, optional WebRTC H.264 video + Web Audio API playback, live console, and `/admin` management panel.
+- **Windows Agent (`agent/agent.py`)** — Python 3.10+ client using `mss`, `opencv-python`, `psutil`, `websockets`, on-demand `soundcard` (WASAPI loopback), and optional `aiortc` (WebRTC).
+
+See [CHANGELOG.md](CHANGELOG.md) for recent releases (`v2.4.1`: persistent login, mobile layout, `stream_demand`).
 
 ## Quick Start
 
@@ -43,7 +45,7 @@ python agent.py --hub ws://<hub-host>:3030 --token <enrollment-token>
 ## Security Notes
 
 - Always terminate TLS (`https://` / `wss://`) with a reverse proxy (Nginx or Caddy) before exposing the hub outside a trusted LAN. Forward `X-Forwarded-Proto: https` so generated enrollment scripts use `https://` and `wss://`.
-- `server/users.json`, `server/tokens.json`, `server/devices.json`, and `.env` are gitignored so live credentials and host inventories are never committed.
+- `server/users.json`, `server/tokens.json`, `server/sessions.json`, `server/devices.json`, and `.env` are gitignored so live credentials, session tokens, and host inventories are never committed.
 - Both viewer WebSocket sessions and agent enrollment handshakes validate active tokens server-side (`1008` close on invalid/missing auth).
 
 ## License

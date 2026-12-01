@@ -11,6 +11,7 @@ __pycache__/
 server/users.json
 server/devices.json
 server/tokens.json
+server/sessions.json
 server/*.log
 *.log
 

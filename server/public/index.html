@@ -2253,6 +2253,10 @@ Type any PowerShell command and press Enter...
         }
 
         async function verifySession() {
+            if (!sessionToken) {
+                showAuthOverlay();
+                return;
+            }
             try {
                 const res = await fetch('/api/auth/me', {
                     headers: { 'Authorization': `Bearer ${sessionToken}` }
@@ -2260,32 +2264,16 @@ Type any PowerShell command and press Enter...
                 if (res.ok) {
                     const data = await res.json();
                     setAuthenticatedUser(data.user, sessionToken);
-                } else {
+                } else if (res.status === 401 || res.status === 403) {
                     localStorage.removeItem('fleetdeck_token');
                     sessionToken = null;
                     showAuthOverlay();
-                }
-            } catch (err) {
-                console.error('Session verify error:', err);
-                showAuthOverlay();
-            }
-        }
-
-        async function quickLogin(role) {
-            try {
-                const res = await fetch('/api/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ role })
-                });
-                const data = await res.json();
-                if (res.ok) {
-                    setAuthenticatedUser(data.user, data.token);
                 } else {
-                    showCustomConfirm('Authentication Error', data.error || 'Login failed', true, 'Dismiss');
+                    setTimeout(verifySession, 2000);
                 }
             } catch (err) {
-                showCustomConfirm('Connection Error', err.message, true, 'Dismiss');
+                console.warn('Hub unreachable during session check; retrying in 2s...', err);
+                setTimeout(verifySession, 2000);
             }
         }
 

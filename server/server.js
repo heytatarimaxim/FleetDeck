@@ -170,7 +170,65 @@ function saveTokensToDisk() {
 loadUsersFromDisk();
 loadTokensFromDisk();
 
+const sessionsFilePath = path.join(__dirname, 'sessions.json');
+const SESSION_TTL_MS = Math.max(1, Number(process.env.FLEETDECK_SESSION_TTL_DAYS || 30)) * 24 * 60 * 60 * 1000;
 const sessions = new Map(); // token -> { user, expiresAt }
+
+function saveSessionsToDisk() {
+    try {
+        const obj = {};
+        const now = Date.now();
+        for (const [token, sess] of sessions.entries()) {
+            if (!sess.expiresAt || now <= sess.expiresAt) {
+                obj[token] = sess;
+            }
+        }
+        const tmpPath = sessionsFilePath + '.tmp';
+        fs.writeFileSync(tmpPath, JSON.stringify(obj, null, 2), 'utf8');
+        fs.renameSync(tmpPath, sessionsFilePath);
+    } catch (e) {
+        console.error('Failed to save sessions to disk:', e);
+    }
+}
+
+function loadSessionsFromDisk() {
+    try {
+        if (!fs.existsSync(sessionsFilePath)) return;
+        const raw = fs.readFileSync(sessionsFilePath, 'utf8');
+        const obj = JSON.parse(raw);
+        const now = Date.now();
+        let pruned = false;
+        for (const [token, sess] of Object.entries(obj || {})) {
+            if (!sess || !sess.user || (sess.expiresAt && now > sess.expiresAt)) {
+                pruned = true;
+                continue;
+            }
+            const liveUser = users.find(u => u.id === sess.user.id);
+            if (!liveUser) {
+                pruned = true;
+                continue;
+            }
+            sessions.set(token, {
+                user: {
+                    id: liveUser.id,
+                    username: liveUser.username || liveUser.name,
+                    name: liveUser.name,
+                    email: liveUser.email,
+                    role: liveUser.role,
+                    avatar: liveUser.avatar
+                },
+                expiresAt: sess.expiresAt
+            });
+        }
+        if (pruned) saveSessionsToDisk();
+        console.log(`[FleetDeck Hub] Loaded ${sessions.size} persistent session(s) from disk.`);
+    } catch (e) {
+        console.error('Failed to load sessions from sessions.json:', e);
+    }
+}
+
+loadSessionsFromDisk();
+
 const loginAttempts = new Map(); // ip -> { count, resetAt }
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 15;
@@ -209,6 +267,7 @@ function authMiddleware(req, res, next) {
     const sess = sessions.get(token);
     if (sess.expiresAt && Date.now() > sess.expiresAt) {
         sessions.delete(token);
+        saveSessionsToDisk();
         return res.status(401).json({ error: 'Unauthorized: Session expired' });
     }
     req.user = sess.user;
@@ -267,8 +326,9 @@ app.post('/api/auth/login', (req, res) => {
             role: user.role,
             avatar: user.avatar
         },
-        expiresAt: Date.now() + 1000 * 60 * 60 * 24 // 24 hours
+        expiresAt: Date.now() + SESSION_TTL_MS
     });
+    saveSessionsToDisk();
 
     logAudit(`${user.name} (${user.role})`, 'Session Login', 'Web Dashboard', 'Authenticated successfully');
 
@@ -295,6 +355,7 @@ app.post('/api/auth/logout', (req, res) => {
         const u = sessions.get(token).user;
         logAudit(`${u.name} (${u.role})`, 'Session Logout', 'Web Dashboard', 'Signed out');
         sessions.delete(token);
+        saveSessionsToDisk();
     }
     res.json({ success: true });
 });
@@ -364,6 +425,14 @@ app.delete('/api/admin/users/:id', authMiddleware, adminOnlyMiddleware, (req, re
     }
     const deleted = users.splice(idx, 1)[0];
     saveUsersToDisk();
+    let sessionRevoked = false;
+    for (const [tok, sess] of sessions.entries()) {
+        if (sess.user && sess.user.id === id) {
+            sessions.delete(tok);
+            sessionRevoked = true;
+        }
+    }
+    if (sessionRevoked) saveSessionsToDisk();
     logAudit(`${req.user.name} (admin)`, 'Delete User', deleted.email, `Removed ${deleted.role} account`);
     res.json({ success: true, deletedId: id });
 });
@@ -929,7 +998,10 @@ wss.on('connection', (ws, req) => {
             if (data.type === 'register_viewer') {
                 const sess = (data.token && sessions.has(data.token)) ? sessions.get(data.token) : null;
                 if (!sess || (sess.expiresAt && Date.now() > sess.expiresAt)) {
-                    if (data.token && sess) sessions.delete(data.token);
+                    if (data.token && sess) {
+                        sessions.delete(data.token);
+                        saveSessionsToDisk();
+                    }
                     ws.send(JSON.stringify({ type: 'auth_error', error: 'Authentication required' }));
                     ws.close(1008, 'Authentication required');
                     return;
@@ -1212,11 +1284,14 @@ setInterval(() => {
     }
 
     const now = Date.now();
+    let sessionsPruned = false;
     for (const [token, sess] of sessions.entries()) {
         if (sess.expiresAt && now > sess.expiresAt) {
             sessions.delete(token);
+            sessionsPruned = true;
         }
     }
+    if (sessionsPruned) saveSessionsToDisk();
     for (const [ip, entry] of loginAttempts.entries()) {
         if (now >= entry.resetAt) {
             loginAttempts.delete(ip);
