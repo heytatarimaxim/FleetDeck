@@ -812,7 +812,7 @@ function pushSupportChatMsg(deviceId, entry) {
 }
 
 function ensureDemoDevice() {
-    if (process.env.FLEETDECK_DISABLE_DEMO === 'true') return;
+    if (process.env.FLEETDECK_ENABLE_DEMO !== 'true') return;
     const dev = applyMetaToDevice({
         id: DEMO_DEVICE_ID,
         hostname: 'DEMO-WORKSTATION-01',

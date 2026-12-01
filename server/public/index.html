@@ -815,10 +815,13 @@
         }
 
         .host-ip {
-            font-size: 12px;
+            font-size: 11.5px;
             color: var(--text-muted);
             font-family: 'JetBrains Mono', monospace;
             margin-top: 3px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .status-badge-live {
@@ -1358,13 +1361,16 @@
             display: flex;
             flex-wrap: wrap;
             gap: 5px;
-            padding: 8px 16px 0 16px;
+            padding: 8px 14px;
+            border-bottom: 1px solid #F1F5F9;
         }
 
         .card-note-preview {
-            padding: 6px 16px 0 16px;
+            padding: 7px 14px 9px 14px;
             font-size: 11.5px;
             color: var(--text-muted);
+            background: #FAFBFC;
+            border-bottom: 1px solid #F1F5F9;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -2046,6 +2052,23 @@
                 font-size: 11.5px;
                 gap: 6px;
                 white-space: nowrap;
+            }
+            .card-top {
+                padding: 12px 14px 10px 14px;
+            }
+            .card-actions {
+                padding: 10px 12px;
+                gap: 6px;
+            }
+            .card-actions .btn-group {
+                gap: 4px;
+            }
+            .card-actions .btn-group .btn-icon-action {
+                padding: 6px 7px;
+            }
+            .card-actions .btn-icon-action.primary {
+                padding: 6px 10px;
+                font-size: 12px;
             }
             .view-header {
                 flex-wrap: wrap;
@@ -4123,7 +4146,7 @@
                 const cpuNum = Number(dev.cpu) || 0;
                 const ramNum = Number(dev.ram) || 0;
                 const demoTag = dev.demo ? '<span class="os-tag" style="background:#EEF2FF;color:#4F46E5;border:1px solid #C7D2FE;">Demo</span>' : '';
-                const subline = dev.alias ? `${safeHost} / ${safeIp}` : safeIp;
+                const subline = dev.alias ? `${safeHost} • ${safeIp}` : safeIp;
                 const tagsHtml = (dev.tags && dev.tags.length > 0)
                     ? `<div class="card-tags-row">${dev.tags.map(t => `<span class="tag-chip ${escapeHtml(t.color || 'blue')}">${escapeHtml(t.label)}</span>`).join('')}</div>`
                     : '';
@@ -5564,6 +5587,7 @@
 
         async function saveDeviceMetaModal() {
             if (!editingMetaDeviceId) return;
+            addDraftTag();
             const alias = document.getElementById('meta-alias-input').value.trim();
             const notes = document.getElementById('meta-notes-input').value;
             try {
