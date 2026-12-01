@@ -1018,14 +1018,67 @@ def _make_rounded_button(tk, parent, text: str, command, primary: bool = True, w
     return c
 
 def _make_rounded_input(tk, parent, textvariable=None, height: int = 1, multiline: bool = False):
-    wrap = tk.Frame(parent, bg=_FD_UI["card"], highlightthickness=1, highlightbackground=_FD_UI["border_strong"], highlightcolor=_FD_UI["blue"], padx=9, pady=6)
+    bg_parent = parent.cget("bg")
+    wrap = tk.Frame(parent, bg=bg_parent)
+    border_c = tk.Canvas(wrap, bg=bg_parent, highlightthickness=0, bd=0)
+    border_c.place(x=0, y=0, relwidth=1, relheight=1)
+
+    inner = tk.Frame(wrap, bg=_FD_UI["card"], padx=10, pady=7)
+    inner.pack(fill="both", expand=True, padx=2, pady=2)
     if multiline:
-        w = tk.Text(wrap, height=height, bg=_FD_UI["card"], fg=_FD_UI["text"], insertbackground=_FD_UI["blue"], font=("Segoe UI", 10), bd=0, wrap="word", relief="flat")
+        w = tk.Text(inner, height=height, bg=_FD_UI["card"], fg=_FD_UI["text"], insertbackground=_FD_UI["blue"], font=("Segoe UI", 10), bd=0, wrap="word", relief="flat")
     else:
         kw = {"textvariable": textvariable} if textvariable is not None else {}
-        w = tk.Entry(wrap, bg=_FD_UI["card"], fg=_FD_UI["text"], insertbackground=_FD_UI["blue"], font=("Segoe UI", 10), bd=0, relief="flat", **kw)
+        w = tk.Entry(inner, bg=_FD_UI["card"], fg=_FD_UI["text"], insertbackground=_FD_UI["blue"], font=("Segoe UI", 10), bd=0, relief="flat", **kw)
     w.pack(fill="both", expand=True)
+
+    state = {"focused": False}
+    def _redraw(_ev=None):
+        cw = max(12, border_c.winfo_width())
+        ch = max(12, border_c.winfo_height())
+        border_c.delete("all")
+        bdr = _FD_UI["blue"] if state["focused"] else _FD_UI["border_strong"]
+        _draw_rounded_rect(border_c, 1, 1, cw - 2, ch - 2, 12, fill=_FD_UI["card"], outline=bdr, width=2 if state["focused"] else 1)
+
+    def _on_focus_in(_ev):
+        state["focused"] = True
+        _redraw()
+    def _on_focus_out(_ev):
+        state["focused"] = False
+        _redraw()
+
+    border_c.bind("<Configure>", _redraw)
+    w.bind("<FocusIn>", _on_focus_in)
+    w.bind("<FocusOut>", _on_focus_out)
     return wrap, w
+
+def _make_rounded_checkbox(tk, parent, text: str, variable):
+    bg_parent = parent.cget("bg")
+    row = tk.Frame(parent, bg=bg_parent, cursor="hand2")
+    box = tk.Canvas(row, width=20, height=20, bg=bg_parent, highlightthickness=0, bd=0, cursor="hand2")
+    box.pack(side="left", padx=(0, 8))
+    lbl = tk.Label(row, text=text, bg=bg_parent, fg=_FD_UI["secondary"], font=("Segoe UI", 9, "bold"), cursor="hand2")
+    lbl.pack(side="left")
+
+    def _redraw(hover=False):
+        box.delete("all")
+        checked = bool(variable.get())
+        fill = _FD_UI["blue_hover"] if (checked and hover) else (_FD_UI["blue"] if checked else _FD_UI["card"])
+        outline = _FD_UI["blue"] if checked else (_FD_UI["blue"] if hover else _FD_UI["border_strong"])
+        _draw_rounded_rect(box, 1, 1, 18, 18, 8, fill=fill, outline=outline, width=1)
+        if checked:
+            box.create_line(5, 10, 8.5, 13.5, 15, 6.5, fill="#FFFFFF", width=2.2, capstyle="round", joinstyle="round")
+
+    def _toggle(_ev=None):
+        variable.set(not bool(variable.get()))
+        _redraw(hover=True)
+
+    for w in (row, box, lbl):
+        w.bind("<Button-1>", _toggle)
+        w.bind("<Enter>", lambda _e: _redraw(hover=True))
+        w.bind("<Leave>", lambda _e: _redraw(hover=False))
+    _redraw(hover=False)
+    return row
 
 def _make_bubble_chat_log(tk, parent, bubble_wrap: int = 265):
     outer = tk.Frame(parent, bg=_FD_UI["page"], highlightthickness=1, highlightbackground=_FD_UI["border"])
@@ -1370,11 +1423,7 @@ def open_request_help_dialog():
             desc_wrap.pack(fill="both", expand=True, pady=(4, 10))
 
             snap_var = tk.BooleanVar(value=True)
-            tk.Checkbutton(
-                pad, text="Include current screen snapshot with ticket", variable=snap_var,
-                bg=_FD_UI["page"], fg=_FD_UI["secondary"], selectcolor=_FD_UI["card"],
-                activebackground=_FD_UI["page"], font=("Segoe UI", 9)
-            ).pack(anchor="w", pady=(0, 12))
+            _make_rounded_checkbox(tk, pad, "Include current screen snapshot with ticket", snap_var).pack(anchor="w", pady=(0, 12))
 
             def on_submit():
                 subj = subj_entry.get().strip()

@@ -1926,6 +1926,26 @@
             box-shadow: inset 3px 0 0 var(--brand-primary);
         }
 
+        @keyframes ticketSlideIn {
+            0% { opacity: 0; transform: translateY(-10px) scale(0.98); background: #DBEAFE; }
+            45% { opacity: 1; transform: translateY(0) scale(1); background: #EFF6FF; }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @keyframes ticketBadgePop {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55); }
+            45% { transform: scale(1.18); box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+        }
+
+        .ticket-item.just-arrived {
+            animation: ticketSlideIn 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .ticket-badge-pulse {
+            animation: ticketBadgePop 0.85s ease-out 2;
+        }
+
         .ticket-status-pill {
             display: inline-flex;
             align-items: center;
@@ -4622,6 +4642,7 @@
         const supportChatsByDevice = new Map();
         let helpTickets = [];
         let selectedTicketId = null;
+        let justArrivedTicketId = null;
         let ticketStatusFilter = 'all';
         let scriptPlaybooks = [];
         let scriptRuns = [];
@@ -5020,7 +5041,10 @@
                         if (msg.ticket) {
                             helpTickets = [msg.ticket, ...helpTickets.filter(t => t.id !== msg.ticket.id)];
                             if (!selectedTicketId) selectedTicketId = msg.ticket.id;
-                            updateTicketBadgeCount();
+                            justArrivedTicketId = msg.ticket.id;
+                            setTimeout(() => { if (justArrivedTicketId === msg.ticket.id) justArrivedTicketId = null; }, 2600);
+                            updateTicketBadgeCount(true);
+                            showNewTicketToast(msg.ticket);
                             if (currentView === 'tickets') renderTicketsView();
                         }
                     } else if (msg.type === 'ticket_update') {
@@ -6972,14 +6996,40 @@
             } catch (e) {}
         }
 
-        function updateTicketBadgeCount() {
+        function updateTicketBadgeCount(pulse = false) {
             const isOff = Boolean(currentUser && currentUser.onDuty === false);
             const openCount = isOff ? 0 : helpTickets.filter(t => t.status === 'open').length;
             const badge = document.getElementById('sidebar-tickets-count');
             if (badge) {
                 badge.textContent = String(openCount);
                 badge.style.display = openCount > 0 ? 'inline-block' : 'none';
+                if (pulse && openCount > 0) {
+                    badge.classList.remove('ticket-badge-pulse');
+                    void badge.offsetWidth;
+                    badge.classList.add('ticket-badge-pulse');
+                }
             }
+        }
+
+        function showNewTicketToast(ticket) {
+            const stack = document.getElementById('health-alert-toast-stack');
+            if (!stack || !ticket) return;
+            const host = escapeHtml(ticket.alias || ticket.hostname || 'Endpoint');
+            const card = document.createElement('div');
+            card.className = 'health-alert-toast';
+            card.style.borderColor = '#BFDBFE';
+            card.style.borderLeftColor = '#2563EB';
+            card.style.animation = 'ticketSlideIn 0.4s cubic-bezier(0.22, 1, 0.36, 1)';
+            card.innerHTML = `
+                <div style="min-width:0; flex:1;">
+                    <div style="font-weight:700; color:#1D4ED8;">New Ticket ${escapeHtml(ticket.id)} • ${host}</div>
+                    <div style="color:var(--text-secondary); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(ticket.subject || 'Support Request')}</div>
+                    <button type="button" class="btn-icon-action primary" style="margin-top:6px; padding:3px 9px; font-size:11px;" onclick="selectedTicketId='${escapeHtml(ticket.id)}'; switchView('tickets'); this.closest('.health-alert-toast').remove();">Open Ticket</button>
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" style="border:none; background:transparent; color:var(--text-muted); font-size:16px; cursor:pointer; line-height:1;">&times;</button>
+            `;
+            stack.prepend(card);
+            setTimeout(() => { try { card.remove(); } catch {} }, 8000);
         }
 
         function selectTicketFilter(val, label, ev) {
@@ -7032,11 +7082,12 @@
 
             listEl.innerHTML = filtered.map(t => {
                 const activeCls = t.id === selectedTicketId ? 'active' : '';
+                const arrivedCls = t.id === justArrivedTicketId ? 'just-arrived' : '';
                 const stCls = escapeHtml(t.status || 'open');
                 const prCls = escapeHtml(t.priority || 'normal');
                 const hostDisplay = escapeHtml(t.alias || t.hostname);
                 return `
-                    <div class="ticket-item ${activeCls}" onclick="selectTicket('${escapeHtml(t.id)}')">
+                    <div class="ticket-item ${activeCls} ${arrivedCls}" onclick="selectTicket('${escapeHtml(t.id)}')">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
                             <span style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-muted); font-weight:600;">${escapeHtml(t.id)}</span>
                             <div style="display:flex; align-items:center; gap:5px;">
