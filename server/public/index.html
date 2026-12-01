@@ -1298,6 +1298,22 @@
         /* Mobile & Tablet Responsive Overrides                 */
         /* ---------------------------------------------------- */
         @media (max-width: 900px) {
+            html, body {
+                height: auto;
+                min-height: 100dvh;
+                overflow-x: hidden;
+                overflow-y: auto;
+                overscroll-behavior-y: auto;
+            }
+            #app-root {
+                height: auto;
+                min-height: 100dvh;
+                overflow: visible;
+            }
+            main.saas-viewport {
+                overflow: visible;
+                min-height: 100dvh;
+            }
             .mobile-menu-btn {
                 display: inline-flex;
             }
@@ -1315,6 +1331,9 @@
                 transform: translateX(0);
             }
             header.saas-topbar {
+                position: sticky;
+                top: 0;
+                z-index: 35;
                 padding: 0 12px;
                 gap: 10px;
             }
@@ -1335,10 +1354,12 @@
                 display: none;
             }
             .viewport-content {
+                overflow: visible;
                 padding: 14px;
             }
             .modal-overlay {
                 padding: 0;
+                overscroll-behavior: contain;
             }
             .inspector-window {
                 height: 100vh;
@@ -1716,7 +1737,7 @@
                 <div class="topbar-right">
                     <div class="fleet-stat-pill">
                         <div class="pulse-emerald"></div>
-                        <span id="topbar-live-count">1 Machine Online</span>
+                        <span id="topbar-live-count">0 Online</span>
                     </div>
                 </div>
             </header>
@@ -1799,7 +1820,7 @@
                             </button>
                             <button class="admin-subnav-btn" id="btn-tab-devices" onclick="switchAdminTab('devices')">
                                 <i data-lucide="monitor" style="width: 16px; height: 16px;"></i>
-                                Enrolled Devices
+                                Devices
                             </button>
                             <button class="admin-subnav-btn" id="btn-tab-tokens" onclick="switchAdminTab('tokens')">
                                 <i data-lucide="key" style="width: 16px; height: 16px;"></i>
@@ -1841,7 +1862,7 @@
                         <div id="admin-tab-devices" class="admin-data-card" style="display: none;">
                             <div class="admin-card-header">
                                 <div>
-                                    <h3>Enrolled Workstations & Fleet</h3>
+                                    <h3>Workstations & Fleet</h3>
                                     <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
                                         Manage persistent Windows machines, check offline/online heartbeats, and push zero-touch OTA updates.
                                     </div>
@@ -2993,7 +3014,7 @@ Type any PowerShell command and press Enter...
             const count = devices.size;
             const topbarLive = document.getElementById('topbar-live-count');
             if (topbarLive) {
-                topbarLive.textContent = `${onlineCount} Online / ${count} Enrolled`;
+                topbarLive.textContent = count > 0 ? `${onlineCount} / ${count} Online` : '0 Online';
             }
         }
 
