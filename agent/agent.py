@@ -1691,7 +1691,7 @@ async def agent_main():
 
     while True:
         try:
-            async with websockets.connect(HUB_URL, max_size=10*1024*1024, ping_interval=20, ping_timeout=20) as ws:
+            async with websockets.connect(HUB_URL, max_size=10*1024*1024, open_timeout=10, close_timeout=5, ping_interval=10, ping_timeout=10) as ws:
                 print("[FleetDeck Agent] Connected to Hub successfully!")
                 release_all_modifiers()
                 loop = asyncio.get_running_loop()
