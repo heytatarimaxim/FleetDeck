@@ -24,6 +24,7 @@ import hashlib
 import ctypes
 from ctypes import wintypes
 import queue
+import base64
 
 # Dependencies: mss, opencv-python, psutil, websockets, numpy, soundcard, cffi, aiortc, av
 try:
@@ -68,7 +69,7 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.7.0"
+AGENT_VERSION = "2.8.0"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
@@ -961,6 +962,309 @@ def show_support_message(ws, loop, author: str, text: str, force_popup: bool = T
                     support_chat_started = False
             threading.Thread(target=_runner, daemon=True, name="FleetDeck-SupportChat").start()
 
+# ----------------------------------------------------
+# Help Desk: Ctrl+H Request Help Popup & Tech Reply Notifications
+# ----------------------------------------------------
+active_help_ws_ref = [None, None]
+help_dialog_lock = threading.Lock()
+help_dialog_open = False
+ticket_reply_queue = queue.Queue(maxsize=32)
+ticket_reply_started = False
+ticket_reply_lock = threading.Lock()
+
+def capture_ticket_snapshot_data_url() -> str:
+    """Captures a lightweight JPEG snapshot (max 800x450) for attached help tickets."""
+    try:
+        frame = None
+        with latest_frame_lock:
+            if latest_frame_bgr is not None:
+                frame = latest_frame_bgr.copy()
+        if frame is None:
+            with mss.mss() as temp_sct:
+                mon = temp_sct.monitors[1] if len(temp_sct.monitors) > 1 else temp_sct.monitors[0]
+                raw = temp_sct.grab(mon)
+                img = np.array(raw)
+                if img.shape[2] == 4:
+                    img = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
+                frame = img
+        if frame is not None:
+            h, w = frame.shape[:2]
+            if w > 800:
+                scale = 800.0 / w
+                frame = cv2.resize(frame, (800, max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+            ok, jpg = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), 60])
+            if ok:
+                return "data:image/jpeg;base64," + base64.b64encode(jpg.tobytes()).decode("ascii")
+    except Exception:
+        pass
+    return ""
+
+def build_ticket_submit_payload(requester: str, subject: str, priority: str, description: str, include_snapshot: bool = True) -> dict:
+    """Constructs a structured ticket_submit packet with local machine metadata."""
+    hostname = socket.gethostname()
+    try:
+        local_ip = socket.gethostbyname(hostname)
+    except Exception:
+        local_ip = "127.0.0.1"
+    win_user = os.environ.get("USERNAME") or os.environ.get("USER") or "User"
+    cpu_pct = 0.0
+    ram_pct = 0.0
+    try:
+        cpu_pct = psutil.cpu_percent()
+        ram_pct = psutil.virtual_memory().percent
+    except Exception:
+        pass
+    snap = capture_ticket_snapshot_data_url() if include_snapshot else ""
+    return {
+        "type": "ticket_submit",
+        "requester": (requester or win_user).strip()[:64],
+        "subject": (subject or "").strip()[:120],
+        "priority": priority if priority in ("low", "normal", "high", "urgent") else "normal",
+        "description": (description or "").strip()[:3000],
+        "hostname": hostname,
+        "ip": local_ip,
+        "os": f"{platform.system()} {platform.release()}",
+        "windowsUser": win_user,
+        "cpu": cpu_pct,
+        "ram": ram_pct,
+        "snapshot": snap,
+    }
+
+def open_request_help_dialog():
+    """Opens the 'Request Help' dialog on the user's Windows desktop (triggered by Ctrl+H)."""
+    global help_dialog_open
+    if platform.system() != "Windows":
+        print("[FleetDeck HelpDesk] Request Help triggered (non-Windows host).")
+        return
+    with help_dialog_lock:
+        if help_dialog_open:
+            return
+        help_dialog_open = True
+
+    def _run():
+        global help_dialog_open
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+            root = tk.Tk()
+            root.title("FleetDeck Request IT Help")
+            root.geometry("430x470")
+            root.attributes("-topmost", True)
+            root.configure(bg="#F8FAFC")
+
+            hostname = socket.gethostname()
+            win_user = os.environ.get("USERNAME", "Employee")
+            try:
+                local_ip = socket.gethostbyname(hostname)
+            except Exception:
+                local_ip = "127.0.0.1"
+
+            hdr = tk.Frame(root, bg="#1D4ED8", padx=16, pady=12)
+            hdr.pack(fill="x")
+            tk.Label(hdr, text="Request IT Support", bg="#1D4ED8", fg="#FFFFFF", font=("Segoe UI", 12, "bold")).pack(anchor="w")
+            tk.Label(hdr, text=f"PC: {hostname} ({local_ip}) • User: {win_user}", bg="#1D4ED8", fg="#DBEAFE", font=("Segoe UI", 9)).pack(anchor="w")
+
+            body = tk.Frame(root, bg="#F8FAFC", padx=16, pady=12)
+            body.pack(fill="both", expand=True)
+
+            tk.Label(body, text="Your Name", bg="#F8FAFC", fg="#334155", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            name_var = tk.StringVar(value=win_user)
+            tk.Entry(body, textvariable=name_var, font=("Segoe UI", 10), bd=1, relief="solid").pack(fill="x", pady=(2, 8), ipady=4)
+
+            tk.Label(body, text="Subject", bg="#F8FAFC", fg="#334155", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            subj_entry = tk.Entry(body, font=("Segoe UI", 10), bd=1, relief="solid")
+            subj_entry.pack(fill="x", pady=(2, 8), ipady=4)
+            subj_entry.focus_set()
+
+            tk.Label(body, text="Priority", bg="#F8FAFC", fg="#334155", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            prio_var = tk.StringVar(value="normal")
+            prio_frame = tk.Frame(body, bg="#F8FAFC")
+            prio_frame.pack(fill="x", pady=(2, 8))
+            for label, val in (("Low", "low"), ("Normal", "normal"), ("High", "high"), ("Urgent", "urgent")):
+                tk.Radiobutton(prio_frame, text=label, variable=prio_var, value=val, bg="#F8FAFC", font=("Segoe UI", 9)).pack(side="left", padx=(0, 10))
+
+            tk.Label(body, text="What do you need help with?", bg="#F8FAFC", fg="#334155", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+            desc_box = tk.Text(body, height=6, font=("Segoe UI", 10), bd=1, relief="solid", wrap="word")
+            desc_box.pack(fill="both", expand=True, pady=(2, 8))
+
+            snap_var = tk.BooleanVar(value=True)
+            tk.Checkbutton(body, text="Include current screen snapshot with ticket", variable=snap_var, bg="#F8FAFC", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
+
+            def on_submit():
+                subj = subj_entry.get().strip()
+                desc = desc_box.get("1.0", "end").strip()
+                if not subj:
+                    messagebox.showwarning("Missing Subject", "Please enter a brief subject for your request.", parent=root)
+                    return
+                ws_conn, ws_loop = active_help_ws_ref
+                if not ws_conn or not ws_loop or ws_loop.is_closed():
+                    messagebox.showerror("Offline", "Agent is not connected to FleetDeck Hub yet. Try again in a moment.", parent=root)
+                    return
+                payload = build_ticket_submit_payload(name_var.get(), subj, prio_var.get(), desc or subj, snap_var.get())
+                asyncio.run_coroutine_threadsafe(ws_conn.send(json.dumps(payload)), ws_loop)
+                root.destroy()
+
+            btns = tk.Frame(body, bg="#F8FAFC")
+            btns.pack(fill="x")
+            tk.Button(btns, text="Cancel", command=root.destroy, bg="#E2E8F0", fg="#0F172A", font=("Segoe UI", 9, "bold"), bd=0, padx=14, pady=7).pack(side="right", padx=(6, 0))
+            tk.Button(btns, text="Submit Request", command=on_submit, bg="#2563EB", fg="#FFFFFF", font=("Segoe UI", 9, "bold"), bd=0, padx=16, pady=7).pack(side="right")
+
+            root.mainloop()
+        except Exception as e:
+            print(f"[FleetDeck HelpDesk] Dialog error: {e}")
+        finally:
+            with help_dialog_lock:
+                help_dialog_open = False
+
+    threading.Thread(target=_run, daemon=True, name="FleetDeck-HelpDialog").start()
+
+def show_ticket_reply_notification(ws, loop, ticket_id: str, subject: str, author: str, text: str, status: str = "in_progress"):
+    """Displays an interactive pop-up notification on Windows when a technician replies, with inline user reply."""
+    global ticket_reply_started
+    if platform.system() != "Windows":
+        print(f"[Ticket {ticket_id}] {author}: {text}")
+        return
+
+    def _run_popup():
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+            root.title(f"IT Support Reply [{ticket_id}]")
+            root.attributes("-topmost", True)
+            root.configure(bg="#FFFFFF")
+            sw = root.winfo_screenwidth()
+            sh = root.winfo_screenheight()
+            w, h = 390, 290
+            root.geometry(f"{w}x{h}+{max(20, sw - w - 24)}+{max(20, sh - h - 64)}")
+
+            hdr = tk.Frame(root, bg="#0F172A", padx=12, pady=8)
+            hdr.pack(fill="x")
+            title_lbl = tk.Label(hdr, text=f"IT Support Update ({ticket_id})", bg="#0F172A", fg="#38BDF8", font=("Segoe UI", 10, "bold"))
+            title_lbl.pack(anchor="w")
+            subj_lbl = tk.Label(hdr, text=subject[:54], bg="#0F172A", fg="#E2E8F0", font=("Segoe UI", 8))
+            subj_lbl.pack(anchor="w")
+
+            log = tk.Text(root, bg="#F8FAFC", fg="#0F172A", font=("Segoe UI", 9), wrap="word", bd=0, padx=10, pady=8, state="disabled")
+            log.pack(fill="both", expand=True, padx=8, pady=(8, 4))
+
+            bottom = tk.Frame(root, bg="#FFFFFF", padx=8, pady=6)
+            bottom.pack(fill="x")
+            entry = tk.Entry(bottom, font=("Segoe UI", 9), bd=1, relief="solid")
+            entry.pack(side="left", fill="x", expand=True, ipady=4, padx=(0, 6))
+
+            current_tid = [ticket_id]
+
+            def append_msg(who, body_txt):
+                log.configure(state="normal")
+                log.insert("end", f"{who}: {body_txt}\n")
+                log.see("end")
+                log.configure(state="disabled")
+
+            def send_user_reply(event=None):
+                reply = entry.get().strip()
+                if not reply:
+                    return
+                entry.delete(0, "end")
+                local_user = os.environ.get("USERNAME", "Employee")
+                append_msg("You", reply)
+                if ws and loop and not loop.is_closed():
+                    asyncio.run_coroutine_threadsafe(
+                        ws.send(json.dumps({
+                            "type": "ticket_user_reply",
+                            "ticketId": current_tid[0],
+                            "author": local_user,
+                            "text": reply
+                        })),
+                        loop
+                    )
+
+            tk.Button(bottom, text="Reply", command=send_user_reply, bg="#2563EB", fg="#FFFFFF", font=("Segoe UI", 9, "bold"), bd=0, padx=12, pady=5).pack(side="right")
+            entry.bind("<Return>", send_user_reply)
+
+            def poll():
+                try:
+                    while True:
+                        tid, subj, who, body_txt = ticket_reply_queue.get_nowait()
+                        current_tid[0] = tid
+                        title_lbl.config(text=f"IT Support Update ({tid})")
+                        subj_lbl.config(text=subj[:54])
+                        append_msg(who, body_txt)
+                        root.deiconify()
+                        root.lift()
+                        root.attributes("-topmost", True)
+                except queue.Empty:
+                    pass
+                root.after(150, poll)
+
+            root.after(100, poll)
+            root.mainloop()
+        except Exception:
+            if user32:
+                try:
+                    user32.MessageBoxW(0, f"[{ticket_id}] {subject}\n\n{author}: {text}", "FleetDeck IT Support", 0x00040040)
+                except Exception:
+                    pass
+
+    try:
+        ticket_reply_queue.put_nowait((ticket_id, subject or "Support Ticket", author or "Technician", text))
+    except queue.Full:
+        pass
+
+    with ticket_reply_lock:
+        if not ticket_reply_started:
+            ticket_reply_started = True
+            def _runner():
+                global ticket_reply_started
+                try:
+                    _run_popup()
+                finally:
+                    ticket_reply_started = False
+            threading.Thread(target=_runner, daemon=True, name="FleetDeck-TicketPopup").start()
+
+def start_help_hotkey_listener():
+    """Registers global Windows hotkey Ctrl+H to launch the Request Help popup."""
+    if platform.system() != "Windows" or not user32:
+        return
+    MOD_CONTROL = 0x0002
+    MOD_NOREPEAT = 0x4000
+    VK_H = 0x48
+    WM_HOTKEY = 0x0312
+    HOTKEY_ID = 0x4852
+
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+    class MSG(ctypes.Structure):
+        _fields_ = [
+            ("hwnd", wintypes.HWND), ("message", wintypes.UINT),
+            ("wParam", wintypes.WPARAM), ("lParam", wintypes.LPARAM),
+            ("time", wintypes.DWORD), ("pt", POINT)
+        ]
+
+    user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    user32.RegisterHotKey.restype = wintypes.BOOL
+    user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.PeekMessageW.argtypes = [ctypes.POINTER(MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT]
+    user32.PeekMessageW.restype = wintypes.BOOL
+
+    def _loop():
+        switch_thread_to_input_desktop()
+        registered = bool(user32.RegisterHotKey(None, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_H))
+        msg = MSG()
+        while True:
+            desk, changed = switch_thread_to_input_desktop()
+            if changed or (not registered and desk == "Default"):
+                try: user32.UnregisterHotKey(None, HOTKEY_ID)
+                except Exception: pass
+                registered = bool(user32.RegisterHotKey(None, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_H))
+
+            while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
+                if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
+                    open_request_help_dialog()
+            time.sleep(0.08)
+
+    threading.Thread(target=_loop, daemon=True, name="FleetDeck-CtrlH-Hotkey").start()
+
 async def agent_main():
     global latest_frame_bgr, current_desktop_name
     hostname = socket.gethostname()
@@ -985,6 +1289,7 @@ async def agent_main():
             pass
 
     start_input_worker()
+    start_help_hotkey_listener()
     enqueue_input("reset", None)
 
     encode_params_live = [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY]
@@ -1002,6 +1307,8 @@ async def agent_main():
                 print("[FleetDeck Agent] Connected to Hub successfully!")
                 release_all_modifiers()
                 loop = asyncio.get_running_loop()
+                active_help_ws_ref[0] = ws
+                active_help_ws_ref[1] = loop
 
                 # 1. Register with Hub
                 await ws.send(json.dumps({
@@ -1216,6 +1523,25 @@ async def agent_main():
                                     data.get("author", "Technician"),
                                     data.get("text", ""),
                                     bool(data.get("prompt", True))
+                                )
+
+                            elif msg_type == "ticket_created":
+                                t_id = data.get("ticket", {}).get("id", "TCK")
+                                if user32 and platform.system() == "Windows":
+                                    threading.Thread(
+                                        target=lambda: user32.MessageBoxW(0, f"Ticket {t_id} submitted!\nA technician will review your request shortly.", "FleetDeck Help Desk", 0x00040040),
+                                        daemon=True
+                                    ).start()
+
+                            elif msg_type == "ticket_reply":
+                                show_ticket_reply_notification(
+                                    ws,
+                                    loop,
+                                    data.get("ticketId", ""),
+                                    data.get("subject", "Support Request"),
+                                    data.get("author", "Technician"),
+                                    data.get("text", ""),
+                                    data.get("status", "in_progress")
                                 )
 
                             elif msg_type == "clipboard_set":

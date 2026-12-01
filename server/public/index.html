@@ -1597,6 +1597,156 @@
             background: #FFFFFF;
         }
 
+        /* Help Desk /tickets View */
+        .tickets-layout {
+            display: grid;
+            grid-template-columns: 350px minmax(0, 1fr);
+            gap: 18px;
+            align-items: start;
+        }
+
+        @media (max-width: 900px) {
+            .tickets-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .tickets-list-card, .ticket-detail-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            box-shadow: var(--shadow-card);
+            overflow: hidden;
+            min-width: 0;
+            width: 100%;
+            animation: panelFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .ticket-item {
+            padding: 12px 14px;
+            border-bottom: 1px solid #F1F5F9;
+            cursor: pointer;
+            transition: background 0.12s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .ticket-item:last-child {
+            border-bottom: none;
+        }
+
+        .ticket-item:hover {
+            background: #F8FAFC;
+        }
+
+        .ticket-item.active {
+            background: #EFF6FF;
+            box-shadow: inset 3px 0 0 var(--brand-primary);
+        }
+
+        .ticket-status-pill {
+            display: inline-flex;
+            align-items: center;
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            text-transform: capitalize;
+            white-space: nowrap;
+        }
+        .ticket-status-pill.open { background: #EFF6FF; color: #1D4ED8; }
+        .ticket-status-pill.in_progress { background: #FEF3C7; color: #B45309; }
+        .ticket-status-pill.resolved { background: #ECFDF5; color: #047857; }
+
+        .ticket-prio-pill {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+        .ticket-prio-pill.urgent { background: #FFE4E6; color: #BE123C; }
+        .ticket-prio-pill.high { background: #FFEDD5; color: #C2410C; }
+        .ticket-prio-pill.normal { background: #F1F5F9; color: #475569; }
+        .ticket-prio-pill.low { background: #F8FAFC; color: #64748B; }
+
+        .ticket-diag-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 12px 16px;
+            background: #F8FAFC;
+            border-bottom: 1px solid var(--border-light);
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .ticket-diag-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #FFFFFF;
+            border: 1px solid var(--border-light);
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-size: 11.5px;
+        }
+
+        .ticket-thread-box {
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 360px;
+            overflow-y: auto;
+            background: #FAFBFC;
+        }
+
+        .ticket-msg-bubble {
+            max-width: 85%;
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 13px;
+            line-height: 1.45;
+            word-break: break-word;
+        }
+        .ticket-msg-bubble.user {
+            align-self: flex-start;
+            background: #FFFFFF;
+            border: 1px solid var(--border-light);
+            color: var(--text-primary);
+        }
+        .ticket-msg-bubble.tech {
+            align-self: flex-end;
+            background: var(--brand-primary);
+            color: #FFFFFF;
+        }
+
+        .ticket-reply-bar {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border-light);
+            background: #FFFFFF;
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .ticket-reply-bar input {
+            flex: 1;
+            min-width: 180px;
+            height: 36px;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            padding: 0 12px;
+            font-size: 13px;
+            outline: none;
+        }
+
+        .ticket-reply-bar input:focus {
+            border-color: var(--brand-primary);
+        }
+
         #mobile-kbd-input {
             position: fixed;
             left: -9999px;
@@ -2353,6 +2503,11 @@
                         <i data-lucide="layout-dashboard"></i>
                         <span>Machines & Fleet</span>
                     </a>
+                    <a class="nav-link" id="nav-tickets" onclick="switchView('tickets')">
+                        <i data-lucide="life-buoy"></i>
+                        <span>Help Desk</span>
+                        <span class="admin-badge-pill" id="sidebar-tickets-count" style="background:#EFF6FF; color:#1D4ED8; display:none;">0</span>
+                    </a>
 
                     <div class="nav-category">System Administration</div>
                     <a class="nav-link" id="nav-admin" onclick="switchView('admin')">
@@ -2479,6 +2634,52 @@
                 </div>
 
                 <!-- ---------------------------------------------------- -->
+                <!-- VIEW 1B: Help Desk Tickets (/tickets)                -->
+                <!-- ---------------------------------------------------- -->
+                <div id="view-tickets" style="display: none;">
+                    <div class="view-header" style="flex-wrap: wrap; gap: 10px;">
+                        <div class="view-title-group">
+                            <h2>Help Desk Tickets</h2>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <button type="button" class="btn-secondary" id="btn-demo-ctrl-h" style="display:none;" onclick="openDemoRequestHelpModal()">
+                                <i data-lucide="sparkles" style="width: 13px; height: 13px;"></i>
+                                <span>Simulate Ctrl+H Request</span>
+                            </button>
+                            <div class="custom-dropdown" id="ticket-filter-dropdown">
+                                <button type="button" class="dropdown-trigger" onclick="toggleDropdown('ticket-filter-dropdown')">
+                                    <i data-lucide="filter" style="width: 13px; height: 13px; color: var(--text-muted);"></i>
+                                    <span id="ticket-filter-label">All Tickets</span>
+                                    <i data-lucide="chevron-down" style="width: 13px; height: 13px; margin-left: 4px;"></i>
+                                </button>
+                                <div class="dropdown-menu" id="ticket-filter-dropdown-menu" style="min-width: 170px;">
+                                    <div class="dropdown-item selected" onclick="selectTicketFilter('all', 'All Tickets', event)"><span>All Tickets</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                    <div class="dropdown-item" onclick="selectTicketFilter('open', 'Open Only', event)"><span>Open Only</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                    <div class="dropdown-item" onclick="selectTicketFilter('in_progress', 'In Progress', event)"><span>In Progress</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                    <div class="dropdown-item" onclick="selectTicketFilter('resolved', 'Resolved', event)"><span>Resolved</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tickets-layout">
+                        <div class="tickets-list-card">
+                            <div class="admin-card-header" style="padding: 12px 14px;">
+                                <h3 style="font-size: 14px;">Incoming Queue</h3>
+                                <span id="tickets-queue-count" style="font-size: 11.5px; color: var(--text-muted);">0 total</span>
+                            </div>
+                            <div id="tickets-list-body"></div>
+                        </div>
+
+                        <div class="ticket-detail-card" id="ticket-detail-panel">
+                            <div style="padding: 40px 20px; text-align: center; color: var(--text-muted); font-size: 13px;">
+                                Select a ticket to inspect machine diagnostics and reply to the user's desktop.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ---------------------------------------------------- -->
                 <!-- VIEW 2: Administrator Panel (/admin)                 -->
                 <!-- ---------------------------------------------------- -->
                 <div id="view-admin" style="display: none;">
@@ -2539,7 +2740,7 @@
                                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                     <button class="btn-icon-action primary" id="btn-ota-broadcast" onclick="broadcastOTAUpdate()" title="Push latest agent update to all connected Windows nodes without manual work" style="font-size: 12px; padding: 6px 12px;">
                                         <i data-lucide="upload-cloud" style="width: 14px; height: 14px;"></i>
-                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.7.0</span>)</span>
+                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.8.0</span>)</span>
                                     </button>
                                     <button class="btn-primary" onclick="switchAdminTab('tokens')">
                                         <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
@@ -2851,6 +3052,50 @@
         </div>
     </div>
 
+    <!-- Simulated Ctrl+H Request Help Modal (Demo Workstation) -->
+    <div id="demo-ticket-modal" class="modal-overlay" style="z-index: 165;" onclick="if(event.target===this)closeDemoRequestHelpModal()">
+        <div class="custom-dialog-card" style="max-width: 440px; overflow: visible;" onclick="event.stopPropagation()">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+                <div class="dialog-title">Request IT Help (Ctrl+H Demo)</div>
+                <button type="button" onclick="closeDemoRequestHelpModal()" style="border:none; background:transparent; font-size:18px; color:var(--text-muted); cursor:pointer;">&times;</button>
+            </div>
+            <div style="font-size:12px; color:var(--text-muted); background:#F8FAFC; border:1px solid var(--border-light); border-radius:8px; padding:8px 10px;">
+                PC: <strong>DEMO-WORKSTATION-01</strong> (10.24.0.15) • Windows 11 Pro
+            </div>
+            <div class="meta-field-group">
+                <label>Your Name</label>
+                <input type="text" id="demo-tck-name" class="meta-input" value="Alex">
+            </div>
+            <div class="meta-field-group">
+                <label>Subject</label>
+                <input type="text" id="demo-tck-subject" class="meta-input" placeholder="e.g. Outlook keeps asking for password">
+            </div>
+            <div class="meta-field-group">
+                <label>Priority</label>
+                <div class="custom-dropdown" id="demo-prio-dropdown">
+                    <button type="button" class="dropdown-trigger" onclick="toggleDropdown('demo-prio-dropdown')" style="width:100%; justify-content:space-between;">
+                        <span id="demo-prio-label">High</span>
+                        <i data-lucide="chevron-down" style="width: 13px; height: 13px;"></i>
+                    </button>
+                    <div class="dropdown-menu" id="demo-prio-dropdown-menu" style="width:100%;">
+                        <div class="dropdown-item" onclick="selectDemoPriority('low', 'Low', event)"><span>Low</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                        <div class="dropdown-item" onclick="selectDemoPriority('normal', 'Normal', event)"><span>Normal</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                        <div class="dropdown-item selected" onclick="selectDemoPriority('high', 'High', event)"><span>High</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                        <div class="dropdown-item" onclick="selectDemoPriority('urgent', 'Urgent', event)"><span>Urgent</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                    </div>
+                </div>
+            </div>
+            <div class="meta-field-group">
+                <label>Request Details</label>
+                <textarea id="demo-tck-desc" class="meta-textarea" placeholder="Describe the issue..."></textarea>
+            </div>
+            <div class="dialog-actions">
+                <button type="button" class="btn-secondary" onclick="closeDemoRequestHelpModal()">Cancel</button>
+                <button type="button" class="btn-primary" onclick="submitDemoRequestHelp()">Submit Request</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Device Metadata Editor Modal (Alias, Tags & Shared Tech Notes) -->
     <div id="device-meta-modal" class="modal-overlay" style="z-index: 160;" onclick="if(event.target===this)closeDeviceMetaModal()">
         <div class="custom-dialog-card" style="max-width: 460px; overflow: visible;" onclick="event.stopPropagation()">
@@ -3157,6 +3402,7 @@
 
             hideAuthOverlay();
             initWebSocket();
+            loadTickets();
             applyRouteFromLocation(true);
             lucide.createIcons();
         }
@@ -3194,6 +3440,7 @@
 
         function getRouteForPath(pathname) {
             const p = (pathname || '/').replace(/\/+$/, '') || '/';
+            if (p === '/tickets') return { view: 'tickets', tab: null };
             if (p === '/admin/devices') return { view: 'admin', tab: 'devices' };
             if (p === '/admin/keys') return { view: 'admin', tab: 'tokens' };
             if (p === '/admin/audit') return { view: 'admin', tab: 'audit' };
@@ -3202,6 +3449,7 @@
         }
 
         function getPathForRoute(viewName, tabName) {
+            if (viewName === 'tickets') return '/tickets';
             if (viewName === 'admin') {
                 const map = {
                     users: '/admin/team',
@@ -3224,7 +3472,10 @@
 
         function applyRouteFromLocation(replace = false) {
             const route = getRouteForPath(window.location.pathname);
-            if (route.view === 'admin') {
+            if (route.view === 'tickets') {
+                switchView('tickets', false);
+                syncBrowserPath('tickets', null, replace);
+            } else if (route.view === 'admin') {
                 activeAdminTab = route.tab || 'users';
                 switchView('admin', false);
                 syncBrowserPath('admin', activeAdminTab, replace);
@@ -3242,11 +3493,13 @@
             toggleMobileSidebar(false);
             currentView = viewName;
             document.getElementById('nav-fleet').classList.remove('active');
+            document.getElementById('nav-tickets')?.classList.remove('active');
             document.getElementById('nav-admin').classList.remove('active');
             const adminSubmenu = document.getElementById('admin-sidebar-submenu');
             if (adminSubmenu) adminSubmenu.classList.remove('open');
 
             document.getElementById('view-fleet').style.display = 'none';
+            document.getElementById('view-tickets').style.display = 'none';
             document.getElementById('view-admin').style.display = 'none';
 
             if (viewName === 'fleet') {
@@ -3254,6 +3507,12 @@
                 document.getElementById('view-fleet').style.display = 'block';
                 document.getElementById('breadcrumb-current').textContent = 'Machines & Fleet';
                 if (pushUrl) syncBrowserPath('fleet', null, false);
+            } else if (viewName === 'tickets') {
+                document.getElementById('nav-tickets')?.classList.add('active');
+                document.getElementById('view-tickets').style.display = 'block';
+                document.getElementById('breadcrumb-current').textContent = 'Help Desk';
+                loadTickets();
+                if (pushUrl) syncBrowserPath('tickets', null, false);
             } else if (viewName === 'admin') {
                 document.getElementById('nav-admin').classList.add('active');
                 document.getElementById('view-admin').style.display = 'block';
@@ -3505,12 +3764,16 @@
             }
         }
 
-        let latestServerAgentVersion = '2.7.0';
+        let latestServerAgentVersion = '2.8.0';
         let selectedTagFilter = 'all';
         let editingMetaDeviceId = null;
         let draftMetaTags = [];
         let activeConsoleTab = 'shell';
         const supportChatsByDevice = new Map();
+        let helpTickets = [];
+        let selectedTicketId = null;
+        let ticketStatusFilter = 'all';
+        let demoTicketPriority = 'high';
 
         async function loadAdminDevices() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
@@ -3890,6 +4153,28 @@
                                 }
                             }
                         }
+                    } else if (msg.type === 'ticket_new') {
+                        if (msg.ticket) {
+                            helpTickets = [msg.ticket, ...helpTickets.filter(t => t.id !== msg.ticket.id)];
+                            if (!selectedTicketId) selectedTicketId = msg.ticket.id;
+                            updateTicketBadgeCount();
+                            if (currentView === 'tickets') renderTicketsView();
+                        }
+                    } else if (msg.type === 'ticket_update') {
+                        if (msg.ticket) {
+                            const idx = helpTickets.findIndex(t => t.id === msg.ticket.id);
+                            if (idx >= 0) helpTickets[idx] = msg.ticket;
+                            else helpTickets.unshift(msg.ticket);
+                            updateTicketBadgeCount();
+                            if (currentView === 'tickets') renderTicketsView();
+                        }
+                    } else if (msg.type === 'ticket_deleted') {
+                        if (msg.id) {
+                            helpTickets = helpTickets.filter(t => t.id !== msg.id);
+                            if (selectedTicketId === msg.id) selectedTicketId = helpTickets[0] ? helpTickets[0].id : null;
+                            updateTicketBadgeCount();
+                            if (currentView === 'tickets') renderTicketsView();
+                        }
                     } else if (msg.type === 'webrtc_answer' && peerConnection) {
                         peerConnection.setRemoteDescription(new RTCSessionDescription({
                             type: 'answer',
@@ -4007,6 +4292,11 @@
                 devices.set(dev.id, dev);
                 if (dev.status === 'online') onlineCount++;
             });
+
+            const demoBtn = document.getElementById('btn-demo-ctrl-h');
+            if (demoBtn) {
+                demoBtn.style.display = Array.from(devices.values()).some(d => d.demo) ? 'inline-flex' : 'none';
+            }
 
             renderDeviceGrid();
             renderAdminDevicesTable(deviceList);
@@ -5054,6 +5344,11 @@
                 if (!remoteControlActive || !activeInspectorId) return;
                 if (e.key === 'F12' || (e.ctrlKey && e.key === 'r')) return;
                 e.preventDefault();
+                const curDev = devices.get(activeInspectorId);
+                if (curDev && curDev.demo && e.ctrlKey && e.key.toLowerCase() === 'h') {
+                    openDemoRequestHelpModal();
+                    return;
+                }
                 handleDemoInteraction('key', { key: e.key, ctrl: e.ctrlKey, alt: e.altKey });
 
                 if (ws && ws.readyState === WebSocket.OPEN) {
@@ -5763,6 +6058,290 @@
             searchQuery = query;
             currentPage = 1;
             renderDeviceGrid();
+        }
+
+        // ----------------------------------------------------
+        // Help Desk Ticketing (/tickets) & Demo Ctrl+H Flow
+        // ----------------------------------------------------
+        async function loadTickets() {
+            if (!sessionToken) return;
+            try {
+                const res = await fetch('/api/tickets', {
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    helpTickets = Array.isArray(data.tickets) ? data.tickets : [];
+                    if (!selectedTicketId && helpTickets.length > 0) {
+                        selectedTicketId = helpTickets[0].id;
+                    }
+                    updateTicketBadgeCount();
+                    if (currentView === 'tickets') renderTicketsView();
+                }
+            } catch (e) {}
+        }
+
+        function updateTicketBadgeCount() {
+            const openCount = helpTickets.filter(t => t.status === 'open').length;
+            const badge = document.getElementById('sidebar-tickets-count');
+            if (badge) {
+                badge.textContent = String(openCount);
+                badge.style.display = openCount > 0 ? 'inline-block' : 'none';
+            }
+        }
+
+        function selectTicketFilter(val, label, ev) {
+            ticketStatusFilter = val;
+            document.getElementById('ticket-filter-label').textContent = label;
+            document.querySelectorAll('#ticket-filter-dropdown-menu .dropdown-item').forEach(el => el.classList.remove('selected'));
+            if (ev && ev.currentTarget) ev.currentTarget.classList.add('selected');
+            document.getElementById('ticket-filter-dropdown-menu')?.classList.remove('open');
+            renderTicketsView();
+        }
+
+        function formatTicketStatusLabel(st) {
+            if (st === 'in_progress') return 'In Progress';
+            if (st === 'resolved') return 'Resolved';
+            return 'Open';
+        }
+
+        function renderTicketsView() {
+            const listEl = document.getElementById('tickets-list-body');
+            const countEl = document.getElementById('tickets-queue-count');
+            if (!listEl) return;
+
+            const filtered = ticketStatusFilter === 'all'
+                ? helpTickets
+                : helpTickets.filter(t => t.status === ticketStatusFilter);
+
+            if (countEl) countEl.textContent = `${filtered.length} shown`;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = '<div style="padding:28px 16px; text-align:center; color:var(--text-muted); font-size:12.5px;">No help desk tickets yet. Users on connected PCs can press <strong>Ctrl+H</strong> to send one.</div>';
+                renderActiveTicketDetail();
+                return;
+            }
+
+            if (!selectedTicketId || !filtered.some(t => t.id === selectedTicketId)) {
+                selectedTicketId = filtered[0].id;
+            }
+
+            listEl.innerHTML = filtered.map(t => {
+                const activeCls = t.id === selectedTicketId ? 'active' : '';
+                const stCls = escapeHtml(t.status || 'open');
+                const prCls = escapeHtml(t.priority || 'normal');
+                const hostDisplay = escapeHtml(t.alias || t.hostname);
+                return `
+                    <div class="ticket-item ${activeCls}" onclick="selectTicket('${escapeHtml(t.id)}')">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                            <span style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-muted); font-weight:600;">${escapeHtml(t.id)}</span>
+                            <div style="display:flex; align-items:center; gap:5px;">
+                                <span class="ticket-prio-pill ${prCls}">${prCls}</span>
+                                <span class="ticket-status-pill ${stCls}">${formatTicketStatusLabel(t.status)}</span>
+                            </div>
+                        </div>
+                        <div style="font-size:13px; font-weight:700; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.subject)}</div>
+                        <div style="font-size:11.5px; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between;">
+                            <span>${escapeHtml(t.requester)} • ${hostDisplay}</span>
+                            <span>${escapeHtml(new Date(t.updatedAt || t.createdAt).toLocaleTimeString())}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            renderActiveTicketDetail();
+        }
+
+        function selectTicket(id) {
+            selectedTicketId = id;
+            renderTicketsView();
+        }
+
+        function renderActiveTicketDetail() {
+            const panel = document.getElementById('ticket-detail-panel');
+            if (!panel) return;
+            const t = helpTickets.find(item => item.id === selectedTicketId);
+            if (!t) {
+                panel.innerHTML = '<div style="padding:40px 20px; text-align:center; color:var(--text-muted); font-size:13px;">Select a ticket to inspect machine diagnostics and respond.</div>';
+                return;
+            }
+
+            const hostTitle = escapeHtml(t.alias ? `${t.alias} (${t.hostname})` : t.hostname);
+            const msgsHtml = (t.messages || []).map(m => {
+                const cls = m.sender === 'tech' ? 'tech' : 'user';
+                const ts = m.timestamp ? new Date(m.timestamp).toLocaleTimeString() : '';
+                return `<div class="ticket-msg-bubble ${cls}"><div style="font-size:10.5px; opacity:0.75; margin-bottom:2px;">${escapeHtml(m.author)} • ${escapeHtml(ts)}</div><div>${escapeHtml(m.text)}</div></div>`;
+            }).join('');
+
+            const snapHtml = t.snapshot ? `
+                <div style="padding:10px 16px; border-bottom:1px solid var(--border-light); background:#F8FAFC;">
+                    <div style="font-size:11px; font-weight:700; color:var(--text-secondary); margin-bottom:6px;">Attached Desktop Snapshot</div>
+                    <img src="${escapeHtml(t.snapshot)}" alt="Ticket Snapshot" style="max-width:260px; width:100%; border-radius:8px; border:1px solid var(--border-light); display:block;">
+                </div>
+            ` : '';
+
+            const dev = t.deviceId ? devices.get(t.deviceId) : null;
+            const canConnect = Boolean(dev && dev.status === 'online');
+
+            panel.innerHTML = `
+                <div class="admin-card-header" style="flex-wrap:wrap; gap:10px; padding:14px 16px;">
+                    <div style="min-width:0; flex:1;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span style="font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--brand-primary); font-weight:700;">${escapeHtml(t.id)}</span>
+                            <span class="ticket-prio-pill ${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span>
+                        </div>
+                        <h3 style="margin-top:4px; font-size:15px;">${escapeHtml(t.subject)}</h3>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        ${t.deviceId ? `<button type="button" class="btn-icon-action primary" onclick="openInspector('${escapeHtml(t.deviceId)}')" ${canConnect ? '' : 'title="Machine currently offline"'}>Connect Console</button>` : ''}
+                        <div class="custom-dropdown" id="ticket-status-dropdown">
+                            <button type="button" class="dropdown-trigger" onclick="toggleDropdown('ticket-status-dropdown')" style="padding:5px 10px;">
+                                <span>${formatTicketStatusLabel(t.status)}</span>
+                                <i data-lucide="chevron-down" style="width: 13px; height: 13px; margin-left: 4px;"></i>
+                            </button>
+                            <div class="dropdown-menu" id="ticket-status-dropdown-menu" style="min-width:145px;">
+                                <div class="dropdown-item ${t.status === 'open' ? 'selected' : ''}" onclick="updateTicketStatus('${escapeHtml(t.id)}', 'open')"><span>Open</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                <div class="dropdown-item ${t.status === 'in_progress' ? 'selected' : ''}" onclick="updateTicketStatus('${escapeHtml(t.id)}', 'in_progress')"><span>In Progress</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                <div class="dropdown-item ${t.status === 'resolved' ? 'selected' : ''}" onclick="updateTicketStatus('${escapeHtml(t.id)}', 'resolved')"><span>Resolved</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-icon-action power-action" title="Delete Ticket" onclick="deleteTicketById('${escapeHtml(t.id)}')"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>
+                    </div>
+                </div>
+                <div class="ticket-diag-grid">
+                    <span class="ticket-diag-chip"><strong>User:</strong> ${escapeHtml(t.requester)} (${escapeHtml(t.windowsUser)})</span>
+                    <span class="ticket-diag-chip"><strong>PC:</strong> ${hostTitle}</span>
+                    <span class="ticket-diag-chip"><strong>IP:</strong> ${escapeHtml(t.ip)}</span>
+                    <span class="ticket-diag-chip"><strong>OS:</strong> ${escapeHtml(t.os)}</span>
+                    <span class="ticket-diag-chip"><strong>CPU/RAM:</strong> ${Number(t.metrics?.cpu || 0).toFixed(0)}% / ${Number(t.metrics?.ram || 0).toFixed(0)}%</span>
+                </div>
+                ${snapHtml}
+                <div class="ticket-thread-box" id="ticket-thread-scroll">${msgsHtml}</div>
+                <div class="ticket-reply-bar">
+                    <input type="text" id="ticket-reply-input" placeholder="Write response (pops notification on user's PC)..." onkeydown="if(event.key==='Enter'){event.preventDefault();replyToActiveTicket();}">
+                    <button type="button" class="btn-primary" onclick="replyToActiveTicket()">Send Reply</button>
+                </div>
+            `;
+            const thr = document.getElementById('ticket-thread-scroll');
+            if (thr) thr.scrollTop = thr.scrollHeight;
+            lucide.createIcons();
+        }
+
+        async function updateTicketStatus(ticketId, status) {
+            document.getElementById('ticket-status-dropdown-menu')?.classList.remove('open');
+            try {
+                const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify({ status })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    const idx = helpTickets.findIndex(t => t.id === ticketId);
+                    if (idx >= 0 && data.ticket) helpTickets[idx] = data.ticket;
+                    updateTicketBadgeCount();
+                    renderTicketsView();
+                }
+            } catch (e) {}
+        }
+
+        async function replyToActiveTicket() {
+            const input = document.getElementById('ticket-reply-input');
+            const text = (input && input.value || '').trim();
+            if (!text || !selectedTicketId) return;
+            input.value = '';
+            try {
+                const res = await fetch(`/api/tickets/${encodeURIComponent(selectedTicketId)}/reply`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify({ text })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    const idx = helpTickets.findIndex(t => t.id === selectedTicketId);
+                    if (idx >= 0 && data.ticket) helpTickets[idx] = data.ticket;
+                    updateTicketBadgeCount();
+                    renderTicketsView();
+                }
+            } catch (e) {}
+        }
+
+        async function deleteTicketById(ticketId) {
+            try {
+                const res = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    helpTickets = helpTickets.filter(t => t.id !== ticketId);
+                    if (selectedTicketId === ticketId) selectedTicketId = helpTickets[0] ? helpTickets[0].id : null;
+                    updateTicketBadgeCount();
+                    renderTicketsView();
+                }
+            } catch (e) {}
+        }
+
+        function openDemoRequestHelpModal() {
+            document.getElementById('demo-tck-subject').value = '';
+            document.getElementById('demo-tck-desc').value = '';
+            document.getElementById('demo-ticket-modal').classList.add('open');
+        }
+
+        function closeDemoRequestHelpModal() {
+            document.getElementById('demo-ticket-modal').classList.remove('open');
+        }
+
+        function selectDemoPriority(val, label, ev) {
+            demoTicketPriority = val;
+            document.getElementById('demo-prio-label').textContent = label;
+            document.querySelectorAll('#demo-prio-dropdown-menu .dropdown-item').forEach(el => el.classList.remove('selected'));
+            if (ev && ev.currentTarget) ev.currentTarget.classList.add('selected');
+            document.getElementById('demo-prio-dropdown-menu')?.classList.remove('open');
+        }
+
+        async function submitDemoRequestHelp() {
+            const dev = devices.get('demo-workstation-01') || { hostname: 'DEMO-WORKSTATION-01', ip: '10.24.0.15', os: 'Windows 11 Pro', cpu: 26, ram: 48 };
+            const subject = (document.getElementById('demo-tck-subject').value || '').trim();
+            const desc = (document.getElementById('demo-tck-desc').value || '').trim();
+            const requester = (document.getElementById('demo-tck-name').value || 'Alex').trim();
+            if (!subject) return;
+
+            let snapshot = '';
+            try {
+                const c = document.getElementById('canvas-demo-workstation-01') || modalCanvasEl;
+                if (c) snapshot = c.toDataURL('image/jpeg', 0.55);
+            } catch (e) {}
+
+            try {
+                const res = await fetch('/api/tickets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify({
+                        deviceId: 'demo-workstation-01',
+                        hostname: dev.hostname,
+                        ip: dev.ip,
+                        os: dev.os,
+                        windowsUser: requester,
+                        requester,
+                        subject,
+                        priority: demoTicketPriority,
+                        description: desc || subject,
+                        cpu: dev.cpu,
+                        ram: dev.ram,
+                        snapshot
+                    })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    closeDemoRequestHelpModal();
+                    if (data.ticket) {
+                        selectedTicketId = data.ticket.id;
+                        if (!helpTickets.some(t => t.id === data.ticket.id)) helpTickets.unshift(data.ticket);
+                    }
+                    updateTicketBadgeCount();
+                    switchView('tickets');
+                }
+            } catch (e) {}
         }
     </script>
 </body>

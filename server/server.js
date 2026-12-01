@@ -41,7 +41,7 @@ const wss = new WebSocket.Server({ server });
 
 const PORT = process.env.PORT || 3030;
 
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ----------------------------------------------------
@@ -749,15 +749,95 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // ----------------------------------------------------
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
-const CURRENT_AGENT_VERSION = "2.7.0";
+const CURRENT_AGENT_VERSION = "2.8.0";
 const DEMO_DEVICE_ID = 'demo-workstation-01';
 const devicesFilePath = path.join(__dirname, 'devices.json');
 const deviceMetaFilePath = path.join(__dirname, 'device_meta.json');
+const ticketsFilePath = path.join(__dirname, 'tickets.json');
 const devicesRegistry = new Map(); // id -> info
 const deviceMetaMap = new Map();   // id -> { alias, tags, notes, updatedAt, updatedBy }
 const supportChatHistory = new Map(); // id -> Array<{ id, sender, author, text, timestamp }>
+let ticketsStore = [];
 const agentSockets = new Map();    // id -> ws
 const viewers = new Set();         // Set of viewer ws
+
+const ALLOWED_TICKET_STATUS = new Set(['open', 'in_progress', 'resolved']);
+const ALLOWED_TICKET_PRIORITY = new Set(['low', 'normal', 'high', 'urgent']);
+
+function loadTicketsFromDisk() {
+    try {
+        if (fs.existsSync(ticketsFilePath)) {
+            const raw = fs.readFileSync(ticketsFilePath, 'utf8');
+            const list = JSON.parse(raw);
+            if (Array.isArray(list)) ticketsStore = list;
+            console.log(`[FleetDeck Hub] Loaded ${ticketsStore.length} help desk ticket(s) from tickets.json`);
+        }
+    } catch (e) {
+        console.error('Failed to load tickets from disk:', e);
+    }
+}
+loadTicketsFromDisk();
+
+function saveTicketsToDisk() {
+    try {
+        fs.writeFileSync(ticketsFilePath, JSON.stringify(ticketsStore, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save tickets to disk:', e);
+    }
+}
+
+function broadcastTicketEvent(type, payloadObj) {
+    const msg = JSON.stringify({ type, ...payloadObj });
+    for (const v of viewers) {
+        if (v.readyState === WebSocket.OPEN) v.send(msg);
+    }
+}
+
+function createHelpDeskTicket(fields) {
+    const now = new Date().toISOString();
+    const num = Math.floor(1000 + Math.random() * 9000);
+    const dev = fields.deviceId ? devicesRegistry.get(fields.deviceId) : null;
+    const priority = ALLOWED_TICKET_PRIORITY.has(fields.priority) ? fields.priority : 'normal';
+    const description = String(fields.description || fields.subject || '').trim().slice(0, 3000);
+    const requester = String(fields.requester || fields.windowsUser || 'Employee').trim().slice(0, 64);
+    const snapshot = (typeof fields.snapshot === 'string' && fields.snapshot.startsWith('data:image/') && fields.snapshot.length <= 350000)
+        ? fields.snapshot
+        : '';
+
+    const ticket = {
+        id: `TCK-${num}`,
+        deviceId: fields.deviceId || (dev ? dev.id : ''),
+        hostname: String(fields.hostname || (dev && dev.hostname) || 'Unknown-PC').slice(0, 64),
+        alias: (dev && dev.alias) || '',
+        ip: String(fields.ip || (dev && dev.ip) || '127.0.0.1').slice(0, 64),
+        os: String(fields.os || (dev && dev.os) || 'Windows').slice(0, 64),
+        windowsUser: String(fields.windowsUser || requester).slice(0, 64),
+        requester,
+        subject: String(fields.subject || 'Support Request').trim().slice(0, 120),
+        priority,
+        status: 'open',
+        metrics: {
+            cpu: Number(fields.cpu ?? (dev && dev.cpu) ?? 0),
+            ram: Number(fields.ram ?? (dev && dev.ram) ?? 0)
+        },
+        snapshot,
+        messages: [
+            {
+                id: 'tmsg-' + crypto.randomUUID().slice(0, 8),
+                sender: 'user',
+                author: requester,
+                text: description || 'Requested technician support.',
+                timestamp: now
+            }
+        ],
+        createdAt: now,
+        updatedAt: now
+    };
+    ticketsStore.unshift(ticket);
+    if (ticketsStore.length > 250) ticketsStore.pop();
+    saveTicketsToDisk();
+    return ticket;
+}
 
 const ALLOWED_TAG_COLORS = new Set(['blue', 'emerald', 'amber', 'rose', 'violet', 'indigo', 'slate']);
 
@@ -971,8 +1051,128 @@ app.put('/api/devices/:id/meta', authMiddleware, (req, res) => {
     res.json({ success: true, device: dev });
 });
 
+// Help Desk Tickets API (Authenticated Tech & Admin Only)
+app.get('/api/tickets', authMiddleware, (req, res) => {
+    res.json({ tickets: ticketsStore });
+});
+
+app.post('/api/tickets', authMiddleware, (req, res) => {
+    const subject = String(req.body.subject || '').trim();
+    if (!subject) {
+        return res.status(400).json({ error: 'Ticket subject is required' });
+    }
+    const ticket = createHelpDeskTicket({
+        deviceId: req.body.deviceId || '',
+        hostname: req.body.hostname,
+        ip: req.body.ip,
+        os: req.body.os,
+        windowsUser: req.body.windowsUser || req.body.requester || req.user.name,
+        requester: req.body.requester || req.user.name,
+        subject,
+        priority: req.body.priority || 'normal',
+        description: req.body.description || subject,
+        cpu: req.body.cpu,
+        ram: req.body.ram,
+        snapshot: req.body.snapshot || ''
+    });
+    logAudit(`${req.user.name} (${req.user.role})`, 'New Help Ticket', `${ticket.id} (${ticket.hostname})`, ticket.subject);
+    broadcastTicketEvent('ticket_new', { ticket });
+    res.json({ success: true, ticket });
+});
+
+app.post('/api/tickets/:id/reply', authMiddleware, (req, res) => {
+    const ticket = ticketsStore.find(t => t.id === req.params.id);
+    if (!ticket) {
+        return res.status(404).json({ error: 'Ticket not found' });
+    }
+    const text = String(req.body.text || '').trim().slice(0, 2000);
+    if (!text) {
+        return res.status(400).json({ error: 'Reply text is required' });
+    }
+    const msg = {
+        id: 'tmsg-' + crypto.randomUUID().slice(0, 8),
+        sender: 'tech',
+        author: req.user.name,
+        role: req.user.role,
+        text,
+        timestamp: new Date().toISOString()
+    };
+    ticket.messages.push(msg);
+    if (req.body.status && ALLOWED_TICKET_STATUS.has(req.body.status)) {
+        ticket.status = req.body.status;
+    } else if (ticket.status === 'open') {
+        ticket.status = 'in_progress';
+    }
+    ticket.updatedAt = msg.timestamp;
+    saveTicketsToDisk();
+
+    logAudit(`${req.user.name} (${req.user.role})`, 'Ticket Reply', `${ticket.id} (${ticket.hostname})`, text.slice(0, 80));
+    broadcastTicketEvent('ticket_update', { ticket });
+
+    // Deliver real-time Win32 Pop-up Notification to user's Windows device
+    const sock = ticket.deviceId ? agentSockets.get(ticket.deviceId) : null;
+    if (sock && sock.readyState === WebSocket.OPEN) {
+        sock.send(JSON.stringify({
+            type: 'ticket_reply',
+            ticketId: ticket.id,
+            subject: ticket.subject,
+            author: req.user.name,
+            text,
+            status: ticket.status,
+            timestamp: msg.timestamp
+        }));
+    } else if (ticket.deviceId === DEMO_DEVICE_ID && ticket.messages.filter(m => m.sender === 'tech').length === 1) {
+        // Simulate local user popup acknowledgment on Demo Workstation
+        setTimeout(() => {
+            const demoReply = {
+                id: 'tmsg-' + crypto.randomUUID().slice(0, 8),
+                sender: 'user',
+                author: ticket.requester || 'Alex',
+                text: `Thanks ${req.user.name}! Saw your notification popup on my screen, feel free to connect whenever ready.`,
+                timestamp: new Date().toISOString()
+            };
+            ticket.messages.push(demoReply);
+            ticket.updatedAt = demoReply.timestamp;
+            saveTicketsToDisk();
+            broadcastTicketEvent('ticket_update', { ticket });
+        }, 950);
+    }
+
+    res.json({ success: true, ticket, message: msg });
+});
+
+app.patch('/api/tickets/:id', authMiddleware, (req, res) => {
+    const ticket = ticketsStore.find(t => t.id === req.params.id);
+    if (!ticket) {
+        return res.status(404).json({ error: 'Ticket not found' });
+    }
+    if (req.body.status && ALLOWED_TICKET_STATUS.has(req.body.status)) {
+        ticket.status = req.body.status;
+    }
+    if (req.body.priority && ALLOWED_TICKET_PRIORITY.has(req.body.priority)) {
+        ticket.priority = req.body.priority;
+    }
+    ticket.updatedAt = new Date().toISOString();
+    saveTicketsToDisk();
+    logAudit(`${req.user.name} (${req.user.role})`, 'Ticket Update', ticket.id, `Status: ${ticket.status}`);
+    broadcastTicketEvent('ticket_update', { ticket });
+    res.json({ success: true, ticket });
+});
+
+app.delete('/api/tickets/:id', authMiddleware, (req, res) => {
+    const idx = ticketsStore.findIndex(t => t.id === req.params.id);
+    if (idx === -1) {
+        return res.status(404).json({ error: 'Ticket not found' });
+    }
+    const [removed] = ticketsStore.splice(idx, 1);
+    saveTicketsToDisk();
+    logAudit(`${req.user.name} (${req.user.role})`, 'Delete Ticket', removed.id, removed.subject);
+    broadcastTicketEvent('ticket_deleted', { id: removed.id });
+    res.json({ success: true, deletedId: removed.id });
+});
+
 // SPA UI routes so direct loads and page refreshes preserve route paths
-const uiRoutes = ['/', '/fleet', '/admin', '/admin/team', '/admin/devices', '/admin/keys', '/admin/audit'];
+const uiRoutes = ['/', '/fleet', '/tickets', '/admin', '/admin/team', '/admin/devices', '/admin/keys', '/admin/audit'];
 app.get(uiRoutes, (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -1440,6 +1640,48 @@ wss.on('connection', (ws, req) => {
                 for (const v of viewers) {
                     if (v.readyState === WebSocket.OPEN) v.send(payload);
                 }
+                return;
+            }
+
+            // 4d. Help Desk Ticket Submission (Ctrl+H) & User Reply from Agent -> Technicians Only
+            if (data.type === 'ticket_submit' && clientType === 'agent') {
+                const ticket = createHelpDeskTicket({
+                    deviceId: clientId,
+                    hostname: data.hostname,
+                    ip: data.ip,
+                    os: data.os,
+                    windowsUser: data.windowsUser,
+                    requester: data.requester,
+                    subject: data.subject,
+                    priority: data.priority,
+                    description: data.description,
+                    cpu: data.cpu,
+                    ram: data.ram,
+                    snapshot: data.snapshot
+                });
+                logAudit(ticket.requester, 'Ctrl+H Help Request', `${ticket.id} (${ticket.hostname})`, ticket.subject);
+                try { ws.send(JSON.stringify({ type: 'ticket_created', ticket })); } catch {}
+                broadcastTicketEvent('ticket_new', { ticket });
+                return;
+            }
+
+            if (data.type === 'ticket_user_reply' && clientType === 'agent') {
+                const ticket = ticketsStore.find(t => t.id === data.ticketId && t.deviceId === clientId);
+                const text = String(data.text || '').trim().slice(0, 2000);
+                if (!ticket || !text) return;
+                const msg = {
+                    id: 'tmsg-' + crypto.randomUUID().slice(0, 8),
+                    sender: 'user',
+                    author: String(data.author || ticket.requester || 'Employee').trim().slice(0, 64),
+                    text,
+                    timestamp: new Date().toISOString()
+                };
+                ticket.messages.push(msg);
+                if (ticket.status === 'resolved') ticket.status = 'open';
+                ticket.updatedAt = msg.timestamp;
+                saveTicketsToDisk();
+                logAudit(msg.author, 'Ticket User Reply', ticket.id, text.slice(0, 80));
+                broadcastTicketEvent('ticket_update', { ticket });
                 return;
             }
 
