@@ -69,7 +69,7 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.10.4"
+AGENT_VERSION = "2.10.5"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
@@ -1749,7 +1749,7 @@ async def agent_main():
                         prev_sample = None
                         last_sent_time = 0.0
                         last_motion_time = time.time()
-                        encode_params_static = [int(cv2.IMWRITE_JPEG_QUALITY), max(45, JPEG_QUALITY_LIVE - 15)]
+                        encode_params_static = [int(cv2.IMWRITE_JPEG_QUALITY), max(45, JPEG_QUALITY - 15)]
 
                         while not stop_cap.is_set() and not loop.is_closed():
                             last_cap_heartbeat = time.time()
