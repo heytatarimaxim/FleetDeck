@@ -1371,10 +1371,15 @@ def open_request_help_dialog():
             from tkinter import messagebox
             hostname = socket.gethostname()
             win_user = os.environ.get("USERNAME", "Employee")
+            local_ip = "127.0.0.1"
             try:
-                local_ip = socket.gethostbyname(hostname)
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s.settimeout(0.05)
+                s.connect(("8.8.8.8", 80))
+                local_ip = s.getsockname()[0]
+                s.close()
             except Exception:
-                local_ip = "127.0.0.1"
+                pass
 
             root, body, _tl, _sl, _pl = _create_fleetdeck_window(
                 tk, 448, 515,
@@ -1623,6 +1628,10 @@ def start_help_hotkey_listener():
     user32.PeekMessageW.restype = wintypes.BOOL
 
     def _loop():
+        try:
+            import tkinter  # Pre-warm tkinter so Ctrl+H opens immediately
+        except Exception:
+            pass
         switch_thread_to_input_desktop()
         registered = bool(user32.RegisterHotKey(None, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_H))
         msg = MSG()
