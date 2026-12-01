@@ -4722,7 +4722,8 @@
 
         async function deleteUser(userId) {
             if (!userId) return;
-            if (!confirm('Delete this user account? Active sessions for this user will be revoked.')) return;
+            const confirmed = await showCustomConfirm('Delete User', 'Delete this user account? Active sessions for this user will be revoked.', 'danger', 'Delete User');
+            if (!confirmed) return;
             try {
                 const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
                     method: 'DELETE',
