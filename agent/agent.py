@@ -65,12 +65,16 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.3.5"
+AGENT_VERSION = "2.4.0"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
 SCALE_HEIGHT = 1080
 JPEG_QUALITY = 65
+THUMB_WIDTH = 854
+THUMB_HEIGHT = 480
+THUMB_FPS = 8
+THUMB_QUALITY = 55
 
 # Windows Native Input Injection Structures & Constants
 user32 = ctypes.windll.user32 if platform.system() == "Windows" else None
@@ -279,42 +283,48 @@ if HAVE_WEBRTC:
 # ----------------------------------------------------
 # Audio Ingestion Subsystem (WASAPI Loopback Capture)
 # ----------------------------------------------------
-def start_audio_capture(dev_id_bytes, ws, loop, stop_event):
-    """Captures default output loopback audio and streams 24kHz 16-bit PCM binary packets."""
+def start_audio_capture(dev_id_bytes, ws, loop, stop_event, audio_enabled_event):
+    """Captures WASAPI loopback audio on demand (24kHz 16-bit PCM) when requested by a viewer."""
     def audio_worker():
         global sc, HAVE_SOUNDCARD
-        if not HAVE_SOUNDCARD:
+        audio_prefix = bytes([0xAA, len(dev_id_bytes)]) + dev_id_bytes
+
+        while not stop_event.is_set() and not loop.is_closed():
+            if not audio_enabled_event.wait(0.25):
+                continue
+
+            if not HAVE_SOUNDCARD:
+                try:
+                    import soundcard as sc_dyn
+                    sc = sc_dyn
+                    HAVE_SOUNDCARD = True
+                except ImportError:
+                    return
+
             try:
-                import soundcard as sc_dyn
-                sc = sc_dyn
-                HAVE_SOUNDCARD = True
-            except ImportError:
-                return
+                default_spk = sc.default_speaker()
+                if not default_spk:
+                    time.sleep(0.5)
+                    continue
+                mic = sc.get_microphone(id=default_spk.id, include_loopback=True)
+                sample_rate = 24000
+                chunk_size = 960 # 40ms audio slice
+                pending_future = None
 
-        try:
-            default_spk = sc.default_speaker()
-            if not default_spk:
-                return
-            mic = sc.get_microphone(id=default_spk.id, include_loopback=True)
-            sample_rate = 24000
-            chunk_size = 960 # 40ms audio slice
-
-            # Binary Audio Packet Prefix: 0xAA (Audio tag), 1 byte idLen, idBytes
-            audio_prefix = bytes([0xAA, len(dev_id_bytes)]) + dev_id_bytes
-            pending_future = None
-
-            with mic.recorder(samplerate=sample_rate, channels=1) as rec:
-                print(f"[FleetDeck Audio] WASAPI Loopback capture armed on '{default_spk.name}' @ 24kHz")
-                while not stop_event.is_set() and not loop.is_closed():
-                    data = rec.record(numframes=chunk_size)
-                    if pending_future is not None and not pending_future.done():
-                        continue
-                    # Convert Float32 [-1.0, 1.0] to Signed Int16 PCM
-                    pcm16 = (np.clip(data[:, 0], -1.0, 1.0) * 32767).astype(np.int16).tobytes()
-                    packet = audio_prefix + pcm16
-                    pending_future = asyncio.run_coroutine_threadsafe(ws.send(packet), loop)
-        except Exception as e:
-            print(f"[FleetDeck Audio] Loopback capture idle: {e}")
+                with mic.recorder(samplerate=sample_rate, channels=1) as rec:
+                    print(f"[FleetDeck Audio] WASAPI Loopback active on '{default_spk.name}' @ 24kHz")
+                    while audio_enabled_event.is_set() and not stop_event.is_set() and not loop.is_closed():
+                        data = rec.record(numframes=chunk_size)
+                        if pending_future is not None and not pending_future.done():
+                            continue
+                        # Convert Float32 [-1.0, 1.0] to Signed Int16 PCM
+                        pcm16 = (np.clip(data[:, 0], -1.0, 1.0) * 32767).astype(np.int16).tobytes()
+                        packet = audio_prefix + pcm16
+                        pending_future = asyncio.run_coroutine_threadsafe(ws.send(packet), loop)
+                print("[FleetDeck Audio] WASAPI Loopback paused (idle)")
+            except Exception as e:
+                print(f"[FleetDeck Audio] Loopback capture idle: {e}")
+                time.sleep(0.5)
 
     t = threading.Thread(target=audio_worker, daemon=True, name="FleetDeck-Audio")
     t.start()
@@ -389,7 +399,8 @@ async def agent_main():
 
     sct = mss.mss()
     monitor = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
-    encode_params = [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY]
+    encode_params_live = [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY]
+    encode_params_thumb = [int(cv2.IMWRITE_JPEG_QUALITY), THUMB_QUALITY]
 
     dev_id_bytes = device_id.encode('utf-8')
     prefix_byte = bytes([len(dev_id_bytes)])
@@ -420,9 +431,12 @@ async def agent_main():
                     "token": AGENT_TOKEN
                 }))
 
-                # 2. Spawn Audio Stream Worker
+                # 2. Spawn On-Demand Audio & Stream Control State
                 audio_stop_event = threading.Event()
-                start_audio_capture(dev_id_bytes, ws, loop, audio_stop_event)
+                audio_enabled_event = threading.Event()
+                stream_wake_event = asyncio.Event()
+                stream_mode = "idle"
+                start_audio_capture(dev_id_bytes, ws, loop, audio_stop_event, audio_enabled_event)
 
                 # Tasks: Stream Sender + Telemetry Sender + Watchdog + Receiver
                 async def stream_loop():
@@ -432,22 +446,35 @@ async def agent_main():
                     frame_counter = 0
                     while True:
                         try:
+                            if stream_mode == "idle":
+                                with latest_frame_lock:
+                                    latest_frame_bgr = None
+                                await stream_wake_event.wait()
+                                continue
+
                             t_start = time.perf_counter()
+                            is_live = stream_mode == "live"
+                            target_w = SCALE_WIDTH if is_live else THUMB_WIDTH
+                            target_h = SCALE_HEIGHT if is_live else THUMB_HEIGHT
+                            interval = FRAME_INTERVAL if is_live else (1.0 / THUMB_FPS)
+                            enc_params = encode_params_live if is_live else encode_params_thumb
+
                             target_mon = get_target_monitor(current_sct)
                             raw_shot = current_sct.grab(target_mon)
                             img = np.array(raw_shot)
                             del raw_shot
                             if img.shape[2] == 4:
                                 img = cv2.cvtColor(img, cv2.COLOR_BGRA2BGR)
-                            if img.shape[1] != SCALE_WIDTH or img.shape[0] != SCALE_HEIGHT:
-                                frame = cv2.resize(img, (SCALE_WIDTH, SCALE_HEIGHT), interpolation=cv2.INTER_LINEAR)
+                            if img.shape[1] != target_w or img.shape[0] != target_h:
+                                frame = cv2.resize(img, (target_w, target_h), interpolation=cv2.INTER_LINEAR)
                             else:
                                 frame = img
 
-                            with latest_frame_lock:
-                                latest_frame_bgr = frame
+                            if is_live or webrtc_pcs:
+                                with latest_frame_lock:
+                                    latest_frame_bgr = frame
 
-                            _, jpeg = cv2.imencode('.jpg', frame, encode_params)
+                            _, jpeg = cv2.imencode('.jpg', frame, enc_params)
                             packet = header_bytes + jpeg.tobytes()
 
                             await ws.send(packet)
@@ -458,7 +485,7 @@ async def agent_main():
                                 gc.collect()
 
                             elapsed = time.perf_counter() - t_start
-                            sleep_time = max(0.001, FRAME_INTERVAL - elapsed)
+                            sleep_time = max(0.001, interval - elapsed)
                             await asyncio.sleep(sleep_time)
                         except (asyncio.CancelledError, websockets.exceptions.ConnectionClosed):
                             raise
@@ -495,6 +522,7 @@ async def agent_main():
 
                 async def receive_loop():
                     global selected_monitor_index
+                    nonlocal stream_mode
                     while True:
                         msg = await ws.recv()
                         try:
@@ -536,6 +564,23 @@ async def agent_main():
                             elif msg_type == "select_monitor":
                                 selected_monitor_index = int(data.get("index", 1))
                                 print(f"[FleetDeck Agent] Switched active display capture to Monitor {selected_monitor_index}")
+
+                            elif msg_type == "stream_demand":
+                                new_mode = data.get("mode", "thumb")
+                                if new_mode not in ("idle", "thumb", "live"):
+                                    new_mode = "thumb"
+                                wants_audio = bool(data.get("audio", False))
+                                if new_mode != stream_mode:
+                                    stream_mode = new_mode
+                                    print(f"[FleetDeck Agent] Stream demand -> {stream_mode}")
+                                if stream_mode == "idle":
+                                    stream_wake_event.clear()
+                                else:
+                                    stream_wake_event.set()
+                                if wants_audio:
+                                    audio_enabled_event.set()
+                                else:
+                                    audio_enabled_event.clear()
 
                             elif msg_type == "webrtc_offer" and HAVE_WEBRTC:
                                 offer_sdp = data.get("sdp")
@@ -589,6 +634,10 @@ async def agent_main():
                     await asyncio.gather(stream_loop(), telemetry_loop(), watchdog_loop(), receive_loop())
                 finally:
                     audio_stop_event.set()
+                    audio_enabled_event.clear()
+                    stream_wake_event.set()
+                    with latest_frame_lock:
+                        latest_frame_bgr = None
                     for pc in list(webrtc_pcs):
                         try:
                             await pc.close()

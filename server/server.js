@@ -651,7 +651,7 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // ----------------------------------------------------
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
-const CURRENT_AGENT_VERSION = "2.3.5";
+const CURRENT_AGENT_VERSION = "2.4.0";
 const devicesFilePath = path.join(__dirname, 'devices.json');
 const devicesRegistry = new Map(); // id -> info
 const agentSockets = new Map();    // id -> ws
@@ -757,8 +757,9 @@ wss.on('connection', (ws, req) => {
     let viewerUser = null;
 
     ws.isAlive = true;
-    ws.viewerState = { activeId: null, audio: false, webrtc: false };
+    ws.viewerState = { activeId: null, audio: false, webrtc: false, hidden: false, view: 'fleet' };
     ws.lastThumbSent = new Map();
+    ws.lastDemandKey = null;
 
     ws.on('pong', () => {
         ws.isAlive = true;
@@ -796,6 +797,7 @@ wss.on('connection', (ws, req) => {
                     }
 
                     const vs = viewer.viewerState;
+                    if (vs && vs.hidden) continue;
                     if (isAudio) {
                         // Only forward audio to viewers actively listening to this device
                         if (!vs || !vs.audio || vs.activeId !== deviceId) continue;
@@ -804,6 +806,7 @@ wss.on('connection', (ws, req) => {
                             // Skip redundant JPEG frames while WebRTC H.264 stream is active
                             if (vs.webrtc) continue;
                         } else {
+                            if (vs.view && vs.view !== 'fleet') continue;
                             // Throttle background grid thumbnail previews to 5 FPS
                             const last = viewer.lastThumbSent.get(deviceId) || 0;
                             if (now - last < GRID_THUMBNAIL_INTERVAL_MS) continue;
@@ -918,6 +921,7 @@ wss.on('connection', (ws, req) => {
                 }
 
                 broadcastDeviceList();
+                syncAgentDemand(clientId, ws);
                 return;
             }
 
@@ -936,6 +940,7 @@ wss.on('connection', (ws, req) => {
                 viewers.add(ws);
                 console.log(`[VIEWER CONNECTED] ${viewerUser.name} (${viewerUser.role}). Active viewers: ${viewers.size}`);
                 sendDeviceListTo(ws);
+                syncAllAgentDemands();
                 return;
             }
 
@@ -944,8 +949,11 @@ wss.on('connection', (ws, req) => {
                 ws.viewerState = {
                     activeId: data.activeId || null,
                     audio: Boolean(data.audio),
-                    webrtc: Boolean(data.webrtc)
+                    webrtc: Boolean(data.webrtc),
+                    hidden: Boolean(data.hidden),
+                    view: data.view === 'admin' ? 'admin' : 'fleet'
                 };
+                syncAllAgentDemands();
                 return;
             }
 
@@ -1146,9 +1154,49 @@ wss.on('connection', (ws, req) => {
         } else if (clientType === 'viewer') {
             viewers.delete(ws);
             ws.lastThumbSent.clear();
+            syncAllAgentDemands();
         }
     });
 });
+
+function computeAgentDemand(deviceId) {
+    let mode = 'idle';
+    let audio = false;
+    for (const v of viewers) {
+        if (v.readyState !== WebSocket.OPEN) continue;
+        const vs = v.viewerState;
+        if (!vs || vs.hidden) continue;
+        if (vs.activeId === deviceId) {
+            mode = 'live';
+            if (vs.audio) audio = true;
+        } else if (mode !== 'live' && (!vs.view || vs.view === 'fleet')) {
+            mode = 'thumb';
+        }
+    }
+    return { mode, audio };
+}
+
+function syncAgentDemand(deviceId, sock) {
+    const target = sock || agentSockets.get(deviceId);
+    if (!target || target.readyState !== WebSocket.OPEN) return;
+    const demand = computeAgentDemand(deviceId);
+    const key = `${demand.mode}:${demand.audio}`;
+    if (target.lastDemandKey === key) return;
+    target.lastDemandKey = key;
+    try {
+        target.send(JSON.stringify({
+            type: 'stream_demand',
+            mode: demand.mode,
+            audio: demand.audio
+        }));
+    } catch (e) {}
+}
+
+function syncAllAgentDemands() {
+    for (const [id, sock] of agentSockets.entries()) {
+        syncAgentDemand(id, sock);
+    }
+}
 
 // ----------------------------------------------------
 // WebSocket Ping/Pong Dead-Socket Reaper & Session GC

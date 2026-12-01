@@ -1698,7 +1698,7 @@
                                 <div style="display: flex; align-items: center; gap: 8px;">
                                     <button class="btn-icon-action primary" id="btn-ota-broadcast" onclick="broadcastOTAUpdate()" title="Push latest agent update to all connected Windows nodes without manual work" style="font-size: 12px; padding: 6px 12px;">
                                         <i data-lucide="upload-cloud" style="width: 14px; height: 14px;"></i>
-                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.3.5</span>)</span>
+                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.4.0</span>)</span>
                                     </button>
                                     <button class="btn-primary" onclick="switchAdminTab('tokens')">
                                         <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
@@ -1971,6 +1971,7 @@ Type any PowerShell command and press Enter...
 
             setupRemoteInputListeners();
             startInputFlushLoop();
+            document.addEventListener('visibilitychange', sendViewerState);
             lucide.createIcons();
 
             if (sessionToken) {
@@ -2231,6 +2232,7 @@ Type any PowerShell command and press Enter...
                 }
             }
             lucide.createIcons();
+            sendViewerState();
         }
 
         // ----------------------------------------------------
@@ -2262,6 +2264,7 @@ Type any PowerShell command and press Enter...
                 document.getElementById('btn-tab-audit').classList.add('active');
             }
             lucide.createIcons();
+            sendViewerState();
         }
 
         // HTML escaping helper to prevent XSS across dynamic renders
@@ -2447,7 +2450,7 @@ Type any PowerShell command and press Enter...
             }
         }
 
-        let latestServerAgentVersion = '2.3.5';
+        let latestServerAgentVersion = '2.4.0';
 
         async function loadAdminDevices() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
@@ -2742,7 +2745,9 @@ Type any PowerShell command and press Enter...
                     type: 'viewer_state',
                     activeId: activeInspectorId || null,
                     audio: Boolean(audioActive),
-                    webrtc: Boolean(webrtcActive)
+                    webrtc: Boolean(webrtcActive),
+                    hidden: Boolean(document.hidden),
+                    view: currentView || 'fleet'
                 }));
             }
         }
