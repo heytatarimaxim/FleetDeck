@@ -2,7 +2,7 @@
 
 Self-hosted remote monitoring and management (RMM) hub and Windows desktop agent with live screen streaming, hardware telemetry, WASAPI loopback audio, remote mouse/keyboard input, and an interactive PowerShell console.
 
-![FleetDeck Demo](https://github.com/user-attachments/assets/81394128-a512-4b47-9441-adad5601b497)
+![FleetDeck Demo](assets/fleetdeck-demo.gif)
 
 ## Architecture
 
