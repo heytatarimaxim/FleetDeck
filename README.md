@@ -6,11 +6,11 @@ Self-hosted remote monitoring and management (RMM) hub and Windows desktop agent
 
 ## Architecture
 
-- **Central Hub (`server/server.js`)** — Express + WebSocket broker (`ws`) with scrypt-hashed RBAC accounts, disk-persisted sessions (`sessions.json`), persistent enrollment tokens, `stream_demand` capture gating, OTA agent updates, ping/pong stale-socket reaping, and send-buffer backpressure protection.
-- **Web Dashboard (`server/public/index.html`)** — Responsive desktop/mobile fleet grid, single-slot `ImageBitmap` video decoder, optional WebRTC H.264 video + Web Audio API playback, live console, and `/admin` management panel.
-- **Windows Agent (`agent/agent.py`)** — Python 3.10+ client using `mss`, `opencv-python`, `psutil`, `websockets`, on-demand `soundcard` (WASAPI loopback), and optional `aiortc` (WebRTC).
+- **Central Hub (`server/server.js`):** Express + WebSocket broker (`ws`) with scrypt-hashed RBAC accounts, disk-persisted sessions (`sessions.json`), persistent enrollment tokens, `stream_demand` capture gating, OTA agent updates, ping/pong stale-socket reaping, and send-buffer backpressure protection.
+- **Web Dashboard (`server/public/index.html`):** Responsive desktop/mobile fleet grid, single-slot `ImageBitmap` video decoder, optional WebRTC H.264 video + Web Audio API playback, interactive `xterm.js` console, and `/admin` management panel.
+- **Windows Agent (`agent/agent.py`):** Python 3.10+ client using `mss`, `opencv-python`, `psutil`, `websockets`, Win32 ConPTY + clipboard sync, on-demand `soundcard` (WASAPI loopback), and optional `aiortc` (WebRTC).
 
-See [CHANGELOG.md](CHANGELOG.md) for recent releases (`v2.4.1`: persistent login, mobile layout, `stream_demand`).
+See [CHANGELOG.md](CHANGELOG.md) for recent releases (`v2.5.0`: ConPTY shell, clipboard sync, OS macros, mobile touch controls).
 
 ## Quick Start
 
@@ -50,4 +50,4 @@ python agent.py --hub ws://<hub-host>:3030 --token <enrollment-token>
 
 ## License
 
-Source-Available (No Public Redistribution) — see [LICENSE](LICENSE). Local use and private modifications are permitted; publishing or redistributing original or modified versions is prohibited.
+Source-Available (No Public Redistribution): see [LICENSE](LICENSE). Local use and private modifications are permitted; publishing or redistributing original or modified versions is prohibited.

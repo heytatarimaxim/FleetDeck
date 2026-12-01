@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FleetDeck — Enterprise Fleet Controller</title>
+    <title>FleetDeck Enterprise Fleet Controller</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -3060,7 +3060,7 @@
                         }
                     } else if (msg.type === 'pty_exit') {
                         if (msg.id === activeInspectorId && xtermTerm) {
-                            xtermTerm.writeln(`\r\n\x1b[33m[Shell exited with code ${msg.code ?? 0} — click Restart to respawn]\x1b[0m`);
+                            xtermTerm.writeln(`\r\n\x1b[33m[Shell exited with code ${msg.code ?? 0}. Click Restart to respawn]\x1b[0m`);
                         }
                     } else if (msg.type === 'clipboard_update') {
                         if (msg.id === activeInspectorId) {
@@ -3279,6 +3279,7 @@
                 const safeRam = escapeHtml(dev.totalRam || '16 GB');
                 const cpuNum = Number(dev.cpu) || 0;
                 const ramNum = Number(dev.ram) || 0;
+                const demoTag = dev.demo ? '<span class="os-tag" style="background:#EEF2FF;color:#4F46E5;border:1px solid #C7D2FE;">Demo</span>' : '';
 
                 card.innerHTML = `
                     <div class="card-top">
@@ -3286,6 +3287,7 @@
                             <h3>
                                 ${safeHost}
                                 <span class="os-tag">${safeOs}</span>
+                                ${demoTag}
                             </h3>
                             <div class="host-ip">${safeIp}</div>
                         </div>
@@ -3357,13 +3359,332 @@
                 if (cEl) {
                     const cCtx = cEl.getContext('2d', { alpha: false });
                     cardCanvasCache.set(dev.id, { canvas: cEl, ctx: cCtx });
-                    // Draw initial standby canvas until first real frame arrives
-                    drawStandbyFrame(cEl, dev.hostname, isOnline ? 'Ready for live stream' : (dev.status === 'rebooting' ? 'Rebooting...' : 'Machine Offline'));
+                    if (dev.demo && isOnline) {
+                        drawDemoDesktopFrame(cEl, dev);
+                    } else {
+                        // Draw initial standby canvas until first real frame arrives
+                        drawStandbyFrame(cEl, dev.hostname, isOnline ? 'Ready for live stream' : (dev.status === 'rebooting' ? 'Rebooting...' : 'Machine Offline'));
+                    }
                 }
             });
 
             renderPaginationBar(totalItems, totalPages);
             lucide.createIcons();
+        }
+
+        const demoDesktopState = {
+            startMenu: false,
+            runDialog: false,
+            explorer: false,
+            taskMgr: false,
+            locked: false,
+            minimized: false,
+            focusedWin: 'explorer',
+            runText: 'powershell',
+            contextMenu: null,
+            toastText: '',
+            toastUntil: 0,
+            cursorX: 0.5,
+            cursorY: 0.5
+        };
+        let demoRenderTimer = null;
+
+        function setDemoToast(text) {
+            demoDesktopState.toastText = text;
+            demoDesktopState.toastUntil = Date.now() + 2600;
+            renderInspectorFrame();
+        }
+
+        function handleDemoInteraction(type, payload = {}) {
+            const dev = devices.get(activeInspectorId);
+            if (!dev || !dev.demo) return;
+            if (type === 'macro') {
+                const m = payload.macro;
+                if (demoDesktopState.locked && m !== 'win_l') {
+                    demoDesktopState.locked = false;
+                }
+                if (m === 'win_key') {
+                    demoDesktopState.startMenu = !demoDesktopState.startMenu;
+                    demoDesktopState.contextMenu = null;
+                } else if (m === 'win_r') {
+                    demoDesktopState.runDialog = true;
+                    demoDesktopState.minimized = false;
+                    demoDesktopState.focusedWin = 'run';
+                    demoDesktopState.startMenu = false;
+                } else if (m === 'win_e') {
+                    demoDesktopState.explorer = true;
+                    demoDesktopState.minimized = false;
+                    demoDesktopState.focusedWin = 'explorer';
+                    demoDesktopState.startMenu = false;
+                } else if (m === 'ctrl_shift_esc') {
+                    demoDesktopState.taskMgr = true;
+                    demoDesktopState.minimized = false;
+                    demoDesktopState.focusedWin = 'taskmgr';
+                    demoDesktopState.startMenu = false;
+                } else if (m === 'win_d') {
+                    demoDesktopState.minimized = !demoDesktopState.minimized;
+                    demoDesktopState.startMenu = false;
+                    demoDesktopState.contextMenu = null;
+                } else if (m === 'alt_tab') {
+                    const wins = ['explorer', 'taskmgr', 'run'].filter(w =>
+                        (w === 'explorer' && demoDesktopState.explorer) ||
+                        (w === 'taskmgr' && demoDesktopState.taskMgr) ||
+                        (w === 'run' && demoDesktopState.runDialog)
+                    );
+                    if (wins.length > 0) {
+                        const idx = (wins.indexOf(demoDesktopState.focusedWin) + 1) % wins.length;
+                        demoDesktopState.focusedWin = wins[idx];
+                        demoDesktopState.minimized = false;
+                    }
+                    setDemoToast('Alt+Tab Window Switched');
+                } else if (m === 'win_l') {
+                    demoDesktopState.locked = !demoDesktopState.locked;
+                    demoDesktopState.startMenu = false;
+                } else if (m === 'ctrl_c' || m === 'ctrl_v') {
+                    setDemoToast(m === 'ctrl_c' ? 'Copied selection (Ctrl+C)' : 'Pasted clipboard (Ctrl+V)');
+                }
+            } else if (type === 'text') {
+                if (demoDesktopState.locked) {
+                    demoDesktopState.locked = false;
+                } else if (demoDesktopState.runDialog) {
+                    demoDesktopState.runText = (demoDesktopState.runText + payload.text).slice(0, 32);
+                } else {
+                    setDemoToast('Typed: ' + payload.text);
+                }
+            } else if (type === 'key') {
+                if (demoDesktopState.locked) {
+                    demoDesktopState.locked = false;
+                } else if (demoDesktopState.runDialog) {
+                    if (payload.key === 'Backspace') demoDesktopState.runText = demoDesktopState.runText.slice(0, -1);
+                    else if (payload.key === 'Escape') demoDesktopState.runDialog = false;
+                    else if (payload.key === 'Enter') {
+                        setDemoToast('Launched: ' + (demoDesktopState.runText || 'cmd'));
+                        demoDesktopState.runDialog = false;
+                    } else if (payload.key && payload.key.length === 1 && !payload.ctrl && !payload.alt) {
+                        demoDesktopState.runText = (demoDesktopState.runText + payload.key).slice(0, 32);
+                    }
+                }
+            } else if (type === 'mouse_down') {
+                demoDesktopState.cursorX = payload.x;
+                demoDesktopState.cursorY = payload.y;
+                if (payload.button === 2) {
+                    demoDesktopState.contextMenu = { x: payload.x, y: payload.y };
+                    demoDesktopState.startMenu = false;
+                } else {
+                    demoDesktopState.contextMenu = null;
+                    if (demoDesktopState.locked) {
+                        demoDesktopState.locked = false;
+                    } else if (payload.y > 0.91 && payload.x >= 0.44 && payload.x <= 0.56) {
+                        demoDesktopState.startMenu = !demoDesktopState.startMenu;
+                    } else if (demoDesktopState.startMenu && (payload.y < 0.35 || payload.x < 0.3 || payload.x > 0.7)) {
+                        demoDesktopState.startMenu = false;
+                    } else if (demoDesktopState.runDialog && payload.x > 0.57 && payload.x < 0.62 && payload.y > 0.57 && payload.y < 0.63) {
+                        demoDesktopState.runDialog = false;
+                    }
+                }
+            } else if (type === 'mouse_move') {
+                demoDesktopState.cursorX = payload.x;
+                demoDesktopState.cursorY = payload.y;
+            }
+            renderInspectorFrame();
+        }
+
+        function drawDemoDesktopFrame(canvas, dev) {
+            const ctx = canvas.getContext('2d', { alpha: false });
+            const w = canvas.width;
+            const h = canvas.height;
+            const s = w / 1280;
+
+            // Windows 11 Bloom-inspired gradient background
+            const grad = ctx.createLinearGradient(0, 0, w, h);
+            grad.addColorStop(0, '#0F172A');
+            grad.addColorStop(0.45, '#1D4ED8');
+            grad.addColorStop(1, '#0EA5E9');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Soft radial glow
+            const glow = ctx.createRadialGradient(w * 0.52, h * 0.46, 20 * s, w * 0.52, h * 0.46, w * 0.38);
+            glow.addColorStop(0, 'rgba(56, 189, 248, 0.38)');
+            glow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, w, h);
+
+            if (demoDesktopState.locked) {
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.65)';
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.textAlign = 'center';
+                ctx.font = `700 ${Math.round(54 * s)}px "Plus Jakarta Sans", sans-serif`;
+                const now = new Date();
+                const hhmm = now.toTimeString().slice(0, 5);
+                ctx.fillText(hhmm, w / 2, h * 0.34);
+                ctx.font = `600 ${Math.round(18 * s)}px "Plus Jakarta Sans", sans-serif`;
+                ctx.fillStyle = '#CBD5E1';
+                ctx.fillText(`${dev.hostname} Locked (Click or press Keys to unlock)`, w / 2, h * 0.43);
+                ctx.textAlign = 'start';
+                return;
+            }
+
+            // Desktop shortcut icons (left column)
+            const icons = [
+                { label: 'This PC', color: '#38BDF8', y: 42 },
+                { label: 'Recycle Bin', color: '#94A3B8', y: 126 },
+                { label: 'FleetDeck', color: '#818CF8', y: 210 }
+            ];
+            for (const ic of icons) {
+                ctx.fillStyle = ic.color;
+                ctx.fillRect(34 * s, ic.y * s, 36 * s, 32 * s);
+                ctx.fillStyle = '#F8FAFC';
+                ctx.font = `500 ${Math.round(12 * s)}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillText(ic.label, 52 * s, (ic.y + 50) * s);
+            }
+            ctx.textAlign = 'start';
+
+            // Simulated open windows unless minimized via Win+D
+            if (!demoDesktopState.minimized) {
+                if (demoDesktopState.explorer) {
+                    const wx = 180 * s, wy = 90 * s, ww = 560 * s, wh = 340 * s;
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(wx, wy, ww, wh);
+                    ctx.fillStyle = '#F1F5F9';
+                    ctx.fillRect(wx, wy, ww, 34 * s);
+                    ctx.fillStyle = '#0F172A';
+                    ctx.font = `600 ${Math.round(13 * s)}px sans-serif`;
+                    ctx.fillText('File Explorer: C:\\Users\\Admin\\FleetDeck', wx + 14 * s, wy + 22 * s);
+                    ctx.fillStyle = '#475569';
+                    ctx.font = `${Math.round(13 * s)}px monospace`;
+                    ctx.fillText('Desktop/    Documents/    FleetDeck/    notes.txt', wx + 22 * s, wy + 78 * s);
+                }
+
+                if (demoDesktopState.taskMgr) {
+                    const wx = 430 * s, wy = 130 * s, ww = 460 * s, wh = 300 * s;
+                    ctx.fillStyle = '#0F172A';
+                    ctx.fillRect(wx, wy, ww, wh);
+                    ctx.strokeStyle = '#334155';
+                    ctx.strokeRect(wx, wy, ww, wh);
+                    ctx.fillStyle = '#1E293B';
+                    ctx.fillRect(wx, wy, ww, 32 * s);
+                    ctx.fillStyle = '#F8FAFC';
+                    ctx.font = `600 ${Math.round(13 * s)}px sans-serif`;
+                    ctx.fillText('Task Manager (Ctrl+Shift+Esc)', wx + 14 * s, wy + 21 * s);
+                    ctx.fillStyle = '#38BDF8';
+                    ctx.font = `600 ${Math.round(14 * s)}px monospace`;
+                    ctx.fillText(`CPU Load : ${(dev.cpu || 24).toFixed(1)}%`, wx + 22 * s, wy + 80 * s);
+                    ctx.fillStyle = '#10B981';
+                    ctx.fillText(`RAM Used : ${(dev.ram || 48).toFixed(1)}% of ${dev.totalRam || '32 GB'}`, wx + 22 * s, wy + 114 * s);
+                }
+
+                if (demoDesktopState.runDialog) {
+                    const wx = 80 * s, wy = 380 * s, ww = 420 * s, wh = 175 * s;
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillRect(wx, wy, ww, wh);
+                    ctx.strokeStyle = '#CBD5E1';
+                    ctx.strokeRect(wx, wy, ww, wh);
+                    ctx.fillStyle = '#F8FAFC';
+                    ctx.fillRect(wx, wy, ww, 32 * s);
+                    ctx.fillStyle = '#0F172A';
+                    ctx.font = `600 ${Math.round(13 * s)}px sans-serif`;
+                    ctx.fillText('Run (Win+R)', wx + 14 * s, wy + 21 * s);
+                    ctx.fillStyle = '#334155';
+                    ctx.font = `${Math.round(12 * s)}px sans-serif`;
+                    ctx.fillText('Open:', wx + 18 * s, wy + 72 * s);
+                    ctx.fillStyle = '#F1F5F9';
+                    ctx.fillRect(wx + 66 * s, wy + 52 * s, 324 * s, 30 * s);
+                    ctx.strokeStyle = '#2563EB';
+                    ctx.strokeRect(wx + 66 * s, wy + 52 * s, 324 * s, 30 * s);
+                    ctx.fillStyle = '#0F172A';
+                    ctx.font = `${Math.round(13 * s)}px monospace`;
+                    ctx.fillText(demoDesktopState.runText + '_', wx + 74 * s, wy + 72 * s);
+                    ctx.fillStyle = '#2563EB';
+                    ctx.fillRect(wx + 240 * s, wy + 125 * s, 68 * s, 28 * s);
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.font = `600 ${Math.round(12 * s)}px sans-serif`;
+                    ctx.fillText('OK', wx + 264 * s, wy + 144 * s);
+                }
+            }
+
+            // Start Menu popup
+            if (demoDesktopState.startMenu) {
+                const sw = 440 * s, sh = 380 * s, sx = (w - sw) / 2, sy = h - 56 * s - sh;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+                ctx.fillRect(sx, sy, sw, sh);
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+                ctx.strokeRect(sx, sy, sw, sh);
+                ctx.fillStyle = '#F8FAFC';
+                ctx.font = `700 ${Math.round(15 * s)}px sans-serif`;
+                ctx.fillText('Pinned Apps', sx + 22 * s, sy + 36 * s);
+                const apps = ['Terminal', 'Explorer', 'Edge', 'Task Mgr', 'Settings', 'Notepad'];
+                apps.forEach((name, idx) => {
+                    const col = idx % 3;
+                    const row = Math.floor(idx / 3);
+                    const ax = sx + 28 * s + col * 136 * s;
+                    const ay = sy + 64 * s + row * 86 * s;
+                    ctx.fillStyle = '#1E293B';
+                    ctx.fillRect(ax, ay, 114 * s, 66 * s);
+                    ctx.fillStyle = '#38BDF8';
+                    ctx.fillRect(ax + 45 * s, ay + 12 * s, 24 * s, 22 * s);
+                    ctx.fillStyle = '#E2E8F0';
+                    ctx.font = `500 ${Math.round(11 * s)}px sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.fillText(name, ax + 57 * s, ay + 52 * s);
+                    ctx.textAlign = 'start';
+                });
+            }
+
+            // Context menu popup
+            if (demoDesktopState.contextMenu) {
+                const mx = Math.min(w - 190 * s, demoDesktopState.contextMenu.x * w);
+                const my = Math.min(h - 170 * s, demoDesktopState.contextMenu.y * h);
+                ctx.fillStyle = '#1E293B';
+                ctx.fillRect(mx, my, 176 * s, 112 * s);
+                ctx.strokeStyle = '#475569';
+                ctx.strokeRect(mx, my, 176 * s, 112 * s);
+                ctx.fillStyle = '#F8FAFC';
+                ctx.font = `500 ${Math.round(12 * s)}px sans-serif`;
+                ctx.fillText('Refresh Desktop', mx + 14 * s, my + 28 * s);
+                ctx.fillText('Open PowerShell PTY', mx + 14 * s, my + 58 * s);
+                ctx.fillText('Display Settings', mx + 14 * s, my + 88 * s);
+            }
+
+            // Toast notification if active
+            if (demoDesktopState.toastText && Date.now() < demoDesktopState.toastUntil) {
+                const tw = 340 * s, th = 36 * s;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+                ctx.fillRect((w - tw) / 2, 24 * s, tw, th);
+                ctx.strokeStyle = '#38BDF8';
+                ctx.strokeRect((w - tw) / 2, 24 * s, tw, th);
+                ctx.fillStyle = '#F8FAFC';
+                ctx.font = `600 ${Math.round(12.5 * s)}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillText(demoDesktopState.toastText, w / 2, 47 * s);
+                ctx.textAlign = 'start';
+            }
+
+            // Top watermark HUD
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+            ctx.fillRect(w - 290 * s, 14 * s, 272 * s, 28 * s);
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = `600 ${Math.round(11.5 * s)}px monospace`;
+            ctx.fillText(`DEMO STREAM  ${dev.hostname}  60 FPS`, w - 278 * s, 32 * s);
+
+            // Windows 11 centered Taskbar
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.fillRect(0, h - 48 * s, w, 48 * s);
+            ctx.fillStyle = '#38BDF8';
+            ctx.fillRect(w / 2 - 48 * s, h - 34 * s, 20 * s, 20 * s);
+            ctx.fillStyle = '#E2E8F0';
+            ctx.fillRect(w / 2 - 14 * s, h - 34 * s, 20 * s, 20 * s);
+            ctx.fillStyle = '#FACC15';
+            ctx.fillRect(w / 2 + 20 * s, h - 34 * s, 20 * s, 20 * s);
+
+            const now = new Date();
+            ctx.fillStyle = '#E2E8F0';
+            ctx.font = `500 ${Math.round(11.5 * s)}px sans-serif`;
+            ctx.textAlign = 'right';
+            ctx.fillText(now.toTimeString().slice(0, 5) + '  12/01/2026', w - 18 * s, h - 20 * s);
+            ctx.textAlign = 'start';
         }
 
         function drawStandbyFrame(canvas, title, subText = '') {
@@ -3385,6 +3706,12 @@
             if (!modalCanvasEl || !modalCtx) return;
             const dev = devices.get(activeInspectorId);
             if (dev) {
+                if (dev.demo && dev.status === 'online') {
+                    drawDemoDesktopFrame(modalCanvasEl, dev);
+                    const cached = cardCanvasCache.get(activeInspectorId);
+                    if (cached && cached.canvas) drawDemoDesktopFrame(cached.canvas, dev);
+                    return;
+                }
                 const cached = cardCanvasCache.get(activeInspectorId);
                 if (cached && cached.canvas) {
                     modalCtx.drawImage(cached.canvas, 0, 0, modalCanvasEl.width, modalCanvasEl.height);
@@ -3528,6 +3855,7 @@
                 }
 
                 if (!activeInspectorId) return;
+                handleDemoInteraction('mouse_move', { x: normX, y: normY });
 
                 // Queue normalized coordinates for batched network dispatch (prevents CPU lock)
                 pendingMousePacket = {
@@ -3546,6 +3874,7 @@
                 viewport.focus();
 
                 const { normX, normY } = toNormalized(e.clientX, e.clientY);
+                handleDemoInteraction('mouse_down', { x: normX, y: normY, button: e.button });
                 if (ws && ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({
                         type: 'input_mouse',
@@ -3615,7 +3944,9 @@
             }
 
             function dispatchMouseClick(normX, normY, button) {
-                if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+                if (!activeInspectorId) return;
+                handleDemoInteraction('mouse_down', { x: normX, y: normY, button });
+                if (!ws || ws.readyState !== WebSocket.OPEN) return;
                 ws.send(JSON.stringify({ type: 'input_mouse', targetId: activeInspectorId, action: 'down', x: normX, y: normY, button }));
                 ws.send(JSON.stringify({ type: 'input_mouse', targetId: activeInspectorId, action: 'up', x: normX, y: normY, button }));
             }
@@ -3707,6 +4038,7 @@
                     const text = mobileKbdInput.value;
                     mobileKbdInput.value = '';
                     if (text) {
+                        handleDemoInteraction('text', { text });
                         ws.send(JSON.stringify({ type: 'input_text', targetId: activeInspectorId, text }));
                     }
                 });
@@ -3754,6 +4086,7 @@
                 if (!remoteControlActive || !activeInspectorId) return;
                 if (e.key === 'F12' || (e.ctrlKey && e.key === 'r')) return;
                 e.preventDefault();
+                handleDemoInteraction('key', { key: e.key, ctrl: e.ctrlKey, alt: e.altKey });
 
                 if (ws && ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({
@@ -4058,7 +4391,9 @@
 
         function sendMacro(macro) {
             closeInspectorPopovers();
-            if (!activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+            if (!activeInspectorId) return;
+            handleDemoInteraction('macro', { macro });
+            if (!ws || ws.readyState !== WebSocket.OPEN) return;
             ws.send(JSON.stringify({ type: 'input_macro', targetId: activeInspectorId, macro }));
         }
 
@@ -4212,13 +4547,20 @@
 
             sendViewerState();
             renderInspectorFrame();
-            startWebRTC(deviceId);
+            if (!dev.demo) {
+                startWebRTC(deviceId);
+            } else {
+                clearInterval(demoRenderTimer);
+                demoRenderTimer = setInterval(renderInspectorFrame, 1000);
+            }
             initTerminal(deviceId);
             lucide.createIcons();
         }
 
         function closeInspector() {
             const closingId = activeInspectorId;
+            clearInterval(demoRenderTimer);
+            demoRenderTimer = null;
             cleanupWebRTC();
             if (audioActive) toggleAudio();
             disposeTerminal(Boolean(closingId));

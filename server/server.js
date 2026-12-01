@@ -721,10 +721,29 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
 const CURRENT_AGENT_VERSION = "2.5.0";
+const DEMO_DEVICE_ID = 'demo-workstation-01';
 const devicesFilePath = path.join(__dirname, 'devices.json');
 const devicesRegistry = new Map(); // id -> info
 const agentSockets = new Map();    // id -> ws
 const viewers = new Set();         // Set of viewer ws
+
+function ensureDemoDevice() {
+    if (process.env.FLEETDECK_DISABLE_DEMO === 'true') return;
+    devicesRegistry.set(DEMO_DEVICE_ID, {
+        id: DEMO_DEVICE_ID,
+        hostname: 'DEMO-WORKSTATION-01',
+        ip: '10.24.0.15',
+        os: 'Windows 11 Pro',
+        cpu: 26.4,
+        ram: 48.2,
+        totalRam: '32 GB',
+        fps: 60,
+        status: 'online',
+        version: CURRENT_AGENT_VERSION,
+        demo: true,
+        lastSeen: Date.now()
+    });
+}
 
 function loadDevicesFromDisk() {
     try {
@@ -741,17 +760,25 @@ function loadDevicesFromDisk() {
     } catch (e) {
         console.error('Failed to load devices from disk:', e);
     }
+    ensureDemoDevice();
 }
 loadDevicesFromDisk();
 
 function saveDevicesToDisk() {
     try {
-        const list = Array.from(devicesRegistry.values());
+        const list = Array.from(devicesRegistry.values()).filter(d => !d.demo);
         fs.writeFileSync(devicesFilePath, JSON.stringify(list, null, 2), 'utf8');
     } catch (e) {
         console.error('Failed to save devices to disk:', e);
     }
 }
+
+app.post('/api/admin/devices/demo', authMiddleware, adminOnlyMiddleware, (req, res) => {
+    ensureDemoDevice();
+    broadcastDeviceList();
+    logAudit(`${req.user.name} (admin)`, 'Enable Demo Device', 'DEMO-WORKSTATION-01', DEMO_DEVICE_ID);
+    res.json({ success: true, device: devicesRegistry.get(DEMO_DEVICE_ID) });
+});
 
 // Admin Devices Management
 app.get('/api/admin/devices', authMiddleware, adminOnlyMiddleware, (req, res) => {
@@ -819,6 +846,173 @@ app.delete('/api/admin/devices/:id', authMiddleware, adminOnlyMiddleware, (req, 
 const VIEWER_MAX_BUFFER_BYTES = 512 * 1024;       // Drop video frames if viewer socket queues >512 KB
 const VIEWER_KILL_BUFFER_BYTES = 8 * 1024 * 1024; // Terminate stalled/dead viewer socket at 8 MB
 const GRID_THUMBNAIL_INTERVAL_MS = 200;           // Cap grid card previews to 5 FPS when not inspecting
+
+function getDemoState(ws) {
+    if (!ws.demoState) {
+        ws.demoState = {
+            cwd: 'C:\\Users\\Admin',
+            lineBuf: '',
+            clipboard: 'Demo clipboard text from DEMO-WORKSTATION-01',
+            cols: 80,
+            rows: 24
+        };
+    }
+    return ws.demoState;
+}
+
+function sendDemoPty(ws, data) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'pty_out', id: DEMO_DEVICE_ID, data }));
+    }
+}
+
+function runDemoShellCommand(state, rawCmd) {
+    const cmdLine = rawCmd.trim();
+    if (!cmdLine) return '';
+    const lower = cmdLine.toLowerCase();
+    const parts = cmdLine.split(/\s+/);
+    const base = parts[0].toLowerCase();
+
+    if (base === 'cls' || base === 'clear') {
+        return '\x1b[2J\x1b[H';
+    }
+    if (base === 'help') {
+        return 'Demo ConPTY Shell Commands:\r\n  pwd, cd <dir>, dir / ls, whoami, hostname, ipconfig, ps / Get-Process, echo <text>, cls, help\r\n';
+    }
+    if (base === 'pwd') {
+        return `\r\nPath\r\n----\r\n${state.cwd}\r\n\r\n`;
+    }
+    if (base === 'hostname') {
+        return 'DEMO-WORKSTATION-01\r\n';
+    }
+    if (base === 'whoami') {
+        return 'demo-workstation-01\\admin\r\n';
+    }
+    if (base === 'cd' || base === 'set-location') {
+        const arg = cmdLine.slice(parts[0].length).trim().replace(/^["']|["']$/g, '');
+        if (!arg || arg === '~') {
+            state.cwd = 'C:\\Users\\Admin';
+        } else if (arg === '..') {
+            const segs = state.cwd.split('\\').filter(Boolean);
+            if (segs.length > 1) segs.pop();
+            state.cwd = segs.length === 1 ? `${segs[0]}\\` : segs.join('\\');
+        } else if (/^[A-Za-z]:\\/.test(arg)) {
+            state.cwd = arg;
+        } else {
+            state.cwd = state.cwd.endsWith('\\') ? `${state.cwd}${arg}` : `${state.cwd}\\${arg}`;
+        }
+        return '';
+    }
+    if (base === 'dir' || base === 'ls' || base === 'get-childitem') {
+        return `\r\n    Directory: ${state.cwd}\r\n\r\nMode                 LastWriteTime         Length Name\r\n----                 -------------         ------ ----\r\nd-----        12/01/2026  11:40 AM                Desktop\r\nd-----        12/01/2026  11:40 AM                Documents\r\nd-----        12/01/2026  11:42 AM                FleetDeck\r\n-a----        12/01/2026  11:45 AM           4182 notes.txt\r\n\r\n`;
+    }
+    if (base === 'ipconfig') {
+        return '\r\nWindows IP Configuration\r\n\r\nEthernet adapter vEthernet (FleetDeck):\r\n   IPv4 Address. . . . . . . . . . . : 10.24.0.15\r\n   Subnet Mask . . . . . . . . . . . : 255.255.255.0\r\n   Default Gateway . . . . . . . . . : 10.24.0.1\r\n\r\n';
+    }
+    if (base === 'ps' || lower.startsWith('get-process')) {
+        return '\r\nName              Id      CPU(s)  WorkingSet(MB)\r\n----              --      ------  --------------\r\npython          4812       14.22          112.4\r\ndwm             1148       38.90           84.1\r\nexplorer        3290        9.45          146.8\r\npowershell      7704        1.82           58.2\r\n\r\n';
+    }
+    if (base === 'echo' || base === 'write-output') {
+        return cmdLine.slice(parts[0].length).trim() + '\r\n';
+    }
+    return `Executed in demo shell: ${cmdLine}\r\n`;
+}
+
+function handleDemoDeviceMessage(ws, data, viewerUser) {
+    const dev = devicesRegistry.get(DEMO_DEVICE_ID);
+    if (!dev) return false;
+    const state = getDemoState(ws);
+    const actorName = `${viewerUser.name} (${viewerUser.role})`;
+
+    if (data.type === 'pty_start') {
+        logAudit(actorName, 'Interactive PTY Start', dev.hostname, 'pty_start (demo)');
+        state.lineBuf = '';
+        state.cols = data.cols || 80;
+        state.rows = data.rows || 24;
+        sendDemoPty(ws, `Windows PowerShell (Interactive Demo ConPTY)\r\nType help, dir, cd Desktop, ipconfig, ps, or whoami.\r\n\r\nPS ${state.cwd}> `);
+        return true;
+    }
+    if (data.type === 'pty_resize') {
+        state.cols = data.cols || state.cols;
+        state.rows = data.rows || state.rows;
+        return true;
+    }
+    if (data.type === 'pty_stop') {
+        state.lineBuf = '';
+        return true;
+    }
+    if (data.type === 'pty_in') {
+        const raw = String(data.data || '');
+        for (const ch of raw) {
+            if (ch === '\x03') {
+                state.lineBuf = '';
+                sendDemoPty(ws, `^C\r\nPS ${state.cwd}> `);
+            } else if (ch === '\r' || ch === '\n') {
+                const cmd = state.lineBuf;
+                state.lineBuf = '';
+                sendDemoPty(ws, '\r\n');
+                const out = runDemoShellCommand(state, cmd);
+                if (out) sendDemoPty(ws, out);
+                sendDemoPty(ws, `PS ${state.cwd}> `);
+            } else if (ch === '\x7f' || ch === '\b') {
+                if (state.lineBuf.length > 0) {
+                    state.lineBuf = state.lineBuf.slice(0, -1);
+                    sendDemoPty(ws, '\b \b');
+                }
+            } else if (ch === '\t') {
+                const candidates = ['Get-Process', 'ipconfig', 'whoami', 'hostname', 'dir', 'cd ', 'pwd', 'cls', 'help'];
+                const hit = candidates.find(c => c.toLowerCase().startsWith(state.lineBuf.toLowerCase()) && state.lineBuf.length > 0);
+                if (hit) {
+                    const rest = hit.slice(state.lineBuf.length);
+                    state.lineBuf += rest;
+                    sendDemoPty(ws, rest);
+                }
+            } else if (ch >= ' ') {
+                state.lineBuf += ch;
+                sendDemoPty(ws, ch);
+            }
+        }
+        return true;
+    }
+    if (data.type === 'clipboard_set') {
+        state.clipboard = String(data.text || '');
+        ws.send(JSON.stringify({ type: 'clipboard_update', id: DEMO_DEVICE_ID, text: state.clipboard }));
+        return true;
+    }
+    if (data.type === 'clipboard_get') {
+        ws.send(JSON.stringify({ type: 'clipboard_update', id: DEMO_DEVICE_ID, text: state.clipboard }));
+        return true;
+    }
+    if (data.type === 'input_macro') {
+        logAudit(actorName, `Macro: ${data.macro}`, dev.hostname, 'input_macro (demo)');
+        return true;
+    }
+    if (data.type === 'input_text' || data.type === 'input_mouse' || data.type === 'input_key' || data.type === 'input_reset' || data.type === 'select_monitor') {
+        return true;
+    }
+    if (data.type === 'action') {
+        logAudit(actorName, `Action: ${data.action}`, dev.hostname, 'Demo executed');
+        if (data.action === 'reboot') {
+            dev.status = 'rebooting';
+            broadcastDeviceList();
+            setTimeout(() => {
+                const d = devicesRegistry.get(DEMO_DEVICE_ID);
+                if (d) {
+                    d.status = 'online';
+                    d.lastSeen = Date.now();
+                    broadcastDeviceList();
+                }
+            }, 2200);
+        }
+        return true;
+    }
+    if (data.type === 'send_cmd') {
+        const out = runDemoShellCommand(state, String(data.command || ''));
+        ws.send(JSON.stringify({ type: 'cmd_res', id: DEMO_DEVICE_ID, output: out, error: '' }));
+        return true;
+    }
+    return false;
+}
 
 wss.on('connection', (ws, req) => {
     let clientType = null;
@@ -1078,6 +1272,7 @@ wss.on('connection', (ws, req) => {
 
             // 5. Machine Control: PowerShell Execution (Both Admin & Tech allowed)
             if (data.type === 'send_cmd' && clientType === 'viewer' && viewerUser) {
+                if (data.targetId === DEMO_DEVICE_ID && handleDemoDeviceMessage(ws, data, viewerUser)) return;
                 const sock = agentSockets.get(data.targetId);
                 const dev = devicesRegistry.get(data.targetId);
                 const actorName = `${viewerUser.name} (${viewerUser.role})`;
@@ -1094,6 +1289,7 @@ wss.on('connection', (ws, req) => {
 
             // 6. Machine Control: Actions (Lock, Reboot, Shutdown - Both Admin & Tech allowed)
             if (data.type === 'action' && clientType === 'viewer' && viewerUser) {
+                if (data.targetId === DEMO_DEVICE_ID && handleDemoDeviceMessage(ws, data, viewerUser)) return;
                 const sock = agentSockets.get(data.targetId);
                 const dev = devicesRegistry.get(data.targetId);
                 const actorName = `${viewerUser.name} (${viewerUser.role})`;
@@ -1158,6 +1354,7 @@ wss.on('connection', (ws, req) => {
 
             // 9a. OS Shortcut Macros, Unicode Text, Clipboard & Interactive PTY Relay
             if (['input_macro', 'input_text', 'clipboard_set', 'clipboard_get', 'pty_start', 'pty_in', 'pty_resize', 'pty_stop'].includes(data.type) && clientType === 'viewer' && viewerUser) {
+                if (data.targetId === DEMO_DEVICE_ID && handleDemoDeviceMessage(ws, data, viewerUser)) return;
                 const sock = agentSockets.get(data.targetId);
                 if (data.type === 'pty_start' || data.type === 'input_macro') {
                     const dev = devicesRegistry.get(data.targetId);
@@ -1345,6 +1542,18 @@ setInterval(() => {
     const now = Date.now();
     let stateChanged = false;
     for (const [id, dev] of devicesRegistry.entries()) {
+        if (dev.demo) {
+            dev.lastSeen = now;
+            if (dev.status === 'online' && viewers.size > 0) {
+                dev.cpu = Number((22 + Math.sin(now / 4500) * 6 + Math.random() * 3).toFixed(1));
+                dev.ram = Number((47 + Math.cos(now / 7000) * 2.5 + Math.random() * 1.2).toFixed(1));
+                const payload = JSON.stringify({ type: 'telemetry', id, cpu: dev.cpu, ram: dev.ram });
+                for (const v of viewers) {
+                    if (v.readyState === WebSocket.OPEN) v.send(payload);
+                }
+            }
+            continue;
+        }
         const sock = agentSockets.get(id);
         const isConnected = sock && sock.readyState === WebSocket.OPEN;
         // If inactive for >8s without WebSocket connection, mark offline
