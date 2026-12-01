@@ -1816,6 +1816,45 @@
             background: #FFFFFF;
         }
 
+        /* Global Micro-Animations */
+        @keyframes viewFadeSlide {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes btnSavePop {
+            0% { transform: scale(1); }
+            40% { transform: scale(1.05); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.28); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        #view-fleet, #view-tickets, #view-scripts, #view-admin, .admin-data-card {
+            animation: viewFadeSlide 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .btn-primary, .btn-secondary, .btn-icon-action {
+            transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .btn-primary:active, .btn-secondary:active, .btn-icon-action:active {
+            transform: scale(0.97);
+        }
+
+        .btn-save-success {
+            background: #10B981 !important;
+            border-color: #10B981 !important;
+            color: #FFFFFF !important;
+            animation: btnSavePop 0.55s ease-out;
+        }
+
+        .device-card {
+            transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+        }
+
+        .device-card:hover {
+            transform: translateY(-2px);
+        }
+
         /* Help Desk /tickets View */
         .tickets-layout {
             display: grid;
@@ -3602,11 +3641,11 @@
                                         </div>
                                     </div>
                                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                                        <button type="button" class="btn-secondary" onclick="sendTestAlertEmail()">
+                                        <button type="button" class="btn-secondary" id="btn-test-alert-email" onclick="sendTestAlertEmail()">
                                             <i data-lucide="mail" style="width: 13px; height: 13px;"></i>
                                             <span>Send Test Email</span>
                                         </button>
-                                        <button type="button" class="btn-primary" onclick="saveAdminAlertsConfig()">
+                                        <button type="button" class="btn-primary" id="btn-save-alert-settings" onclick="saveAdminAlertsConfig()">
                                             <i data-lucide="save" style="width: 13px; height: 13px;"></i>
                                             <span>Save Settings</span>
                                         </button>
@@ -3692,8 +3731,8 @@
                                         <input type="password" id="smtp-pass-input" class="meta-input" placeholder="Leave blank to keep existing">
                                     </div>
                                     <div class="meta-field-group" style="margin:0;">
-                                        <label>From Address</label>
-                                        <input type="text" id="smtp-from-input" class="meta-input" placeholder="alerts@company.com">
+                                        <label>From Address <span style="font-weight:400; color:var(--text-muted);">(optional, defaults to Username)</span></label>
+                                        <input type="text" id="smtp-from-input" class="meta-input" placeholder="Same as Username if blank">
                                     </div>
                                     <div class="meta-field-group" style="margin:0; justify-content:flex-end;">
                                         <label class="fd-switch" style="font-size:12.5px; font-weight:600; color:var(--text-secondary); padding: 8px 0;">
@@ -7795,10 +7834,25 @@
             setTimeout(() => { try { card.remove(); } catch {} }, 10000);
         }
 
+        function flashSaveButton(btnOrId, label = 'Saved!') {
+            const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+            if (!btn) return;
+            const span = btn.querySelector('span');
+            const orig = span ? span.textContent : null;
+            btn.classList.add('btn-save-success');
+            if (span && orig !== null) span.textContent = label;
+            clearTimeout(btn._saveFlashTimer);
+            btn._saveFlashTimer = setTimeout(() => {
+                btn.classList.remove('btn-save-success');
+                if (span && orig !== null) span.textContent = orig;
+            }, 1400);
+        }
+
         function showAlertConfigBanner(msg, isErr = false) {
             const el = document.getElementById('alerts-config-banner');
             if (!el) return;
             el.style.display = 'block';
+            el.style.animation = 'viewFadeSlide 0.2s ease-out';
             el.style.background = isErr ? '#FEF2F2' : '#ECFDF5';
             el.style.border = isErr ? '1px solid #FECACA' : '1px solid #A7F3D0';
             el.style.color = isErr ? '#B91C1C' : '#047857';
@@ -7890,6 +7944,7 @@
                 });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
+                    flashSaveButton('btn-save-alert-settings', 'Saved!');
                     showAlertConfigBanner('Health alert thresholds and SMTP settings saved.');
                     loadAdminAlertsConfig();
                 } else {
@@ -7908,6 +7963,7 @@
                 });
                 const data = await res.json().catch(() => ({}));
                 if (res.ok) {
+                    flashSaveButton('btn-test-alert-email', 'Sent!');
                     showAlertConfigBanner(`Test email sent to: ${(data.recipients || []).join(', ')}`);
                 } else {
                     showAlertConfigBanner(data.error || 'SMTP test failed.', true);
