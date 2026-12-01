@@ -83,15 +83,21 @@
         }
 
         .mobile-sidebar-backdrop {
-            display: none;
             position: fixed;
             inset: 0;
             background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(2px);
             z-index: 55;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.26s ease;
         }
 
         .mobile-sidebar-backdrop.open {
-            display: block;
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
         }
 
         .table-scroll-wrap {
@@ -237,20 +243,22 @@
             display: flex;
             flex-direction: column;
             gap: 2px;
-            margin: 2px 0 6px 20px;
+            margin: 0 0 0 20px;
             padding-left: 12px;
             border-left: 1.5px solid #E2E8F0;
             max-height: 0;
             opacity: 0;
             overflow: hidden;
             pointer-events: none;
-            transition: max-height 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease, margin 0.2s ease;
+            transform: translateY(-4px);
+            transition: max-height 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, margin 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .nav-submenu.open {
             max-height: 240px;
             opacity: 1;
             pointer-events: auto;
+            transform: translateY(0);
             margin-top: 4px;
             margin-bottom: 8px;
         }
@@ -267,8 +275,20 @@
             font-weight: 500;
             text-decoration: none;
             cursor: pointer;
-            transition: background 0.14s ease, color 0.14s ease, transform 0.14s ease;
+            opacity: 0;
+            transform: translateX(-8px);
+            transition: background 0.14s ease, color 0.14s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
         }
+
+        .nav-submenu.open .nav-sublink {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .nav-submenu.open .nav-sublink:nth-child(1) { transition-delay: 25ms; }
+        .nav-submenu.open .nav-sublink:nth-child(2) { transition-delay: 55ms; }
+        .nav-submenu.open .nav-sublink:nth-child(3) { transition-delay: 85ms; }
+        .nav-submenu.open .nav-sublink:nth-child(4) { transition-delay: 115ms; }
 
         .nav-sublink:hover {
             background: var(--bg-subtle);
@@ -380,6 +400,8 @@
         /* Topbar */
         main.saas-viewport {
             flex-grow: 1;
+            min-width: 0;
+            width: 100%;
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -537,6 +559,9 @@
 
         .viewport-content {
             flex-grow: 1;
+            min-width: 0;
+            width: 100%;
+            max-width: 100%;
             padding: 24px;
             overflow-y: auto;
         }
@@ -965,8 +990,22 @@
             padding: 20px;
         }
 
+        @keyframes panelFadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes modalPopIn {
+            from { opacity: 0; transform: scale(0.975) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
         .modal-overlay.open {
             display: flex;
+        }
+
+        .modal-overlay.open .inspector-window {
+            animation: modalPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .inspector-window {
@@ -1378,6 +1417,10 @@
             display: flex;
             flex-direction: column;
             gap: 20px;
+            min-width: 0;
+            width: 100%;
+            max-width: 100%;
+            animation: panelFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .access-denied-box {
@@ -1411,6 +1454,10 @@
             border-radius: 12px;
             box-shadow: var(--shadow-card);
             overflow: hidden;
+            min-width: 0;
+            width: 100%;
+            max-width: 100%;
+            animation: panelFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .admin-card-header {
@@ -1487,7 +1534,11 @@
                 overflow: visible;
             }
             main.saas-viewport {
-                overflow: visible;
+                min-width: 0;
+                width: 100%;
+                max-width: 100vw;
+                overflow-x: clip;
+                overflow-y: visible;
                 min-height: 100dvh;
             }
             .mobile-menu-btn {
@@ -1498,13 +1549,32 @@
                 left: 0;
                 top: 0;
                 bottom: 0;
-                transform: translateX(-100%);
-                transition: transform 0.2s ease;
+                width: min(260px, 82vw);
+                transform: translateX(-104%);
+                transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s ease;
                 z-index: 60;
-                box-shadow: var(--shadow-float);
+                box-shadow: none;
+                will-change: transform;
             }
             aside.saas-sidebar.open {
                 transform: translateX(0);
+                box-shadow: 0 24px 48px rgba(15, 23, 42, 0.22);
+            }
+            aside.saas-sidebar .sidebar-nav .nav-link,
+            aside.saas-sidebar .sidebar-nav .nav-category {
+                opacity: 0;
+                transform: translateX(-10px);
+                transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s ease, color 0.15s ease;
+            }
+            aside.saas-sidebar.open .sidebar-nav .nav-category {
+                opacity: 1;
+                transform: translateX(0);
+                transition-delay: 40ms;
+            }
+            aside.saas-sidebar.open .sidebar-nav .nav-link {
+                opacity: 1;
+                transform: translateX(0);
+                transition-delay: 75ms;
             }
             header.saas-topbar {
                 position: sticky;
