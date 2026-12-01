@@ -1611,7 +1611,7 @@
             }
         }
 
-        .tickets-list-card, .ticket-detail-card {
+        .tickets-list-card {
             background: var(--bg-surface);
             border: 1px solid var(--border-light);
             border-radius: 12px;
@@ -1620,6 +1620,68 @@
             min-width: 0;
             width: 100%;
             animation: panelFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .ticket-detail-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            box-shadow: var(--shadow-card);
+            overflow: visible;
+            min-width: 0;
+            width: 100%;
+            animation: panelFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .ticket-detail-header {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-light);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            background: #FFFFFF;
+            border-radius: 12px 12px 0 0;
+        }
+
+        .ticket-detail-title {
+            flex: 1 1 240px;
+            min-width: 0;
+        }
+
+        .ticket-detail-id-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .ticket-detail-id {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            color: var(--brand-primary);
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .ticket-detail-subject {
+            margin-top: 6px;
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        .ticket-detail-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            flex: 0 1 auto;
+            max-width: 100%;
         }
 
         .ticket-item {
@@ -1685,12 +1747,17 @@
         .ticket-diag-chip {
             display: inline-flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: 5px;
+            max-width: 100%;
             background: #FFFFFF;
             border: 1px solid var(--border-light);
             border-radius: 6px;
             padding: 4px 8px;
             font-size: 11.5px;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+            word-break: break-word;
         }
 
         .ticket-thread-box {
@@ -1727,14 +1794,15 @@
             padding: 12px 16px;
             border-top: 1px solid var(--border-light);
             background: #FFFFFF;
+            border-radius: 0 0 12px 12px;
             display: flex;
             gap: 8px;
             flex-wrap: wrap;
         }
 
         .ticket-reply-bar input {
-            flex: 1;
-            min-width: 180px;
+            flex: 1 1 180px;
+            min-width: 0;
             height: 36px;
             border: 1px solid var(--border-light);
             border-radius: 8px;
@@ -1745,6 +1813,44 @@
 
         .ticket-reply-bar input:focus {
             border-color: var(--brand-primary);
+        }
+
+        @media (max-width: 640px) {
+            .tickets-layout {
+                gap: 12px;
+            }
+            .ticket-detail-header {
+                padding: 12px 14px;
+                gap: 10px;
+            }
+            .ticket-detail-actions {
+                width: 100%;
+            }
+            .ticket-diag-grid {
+                padding: 10px 14px;
+                gap: 6px;
+            }
+            .ticket-thread-box {
+                padding: 12px 14px;
+                max-height: 300px;
+            }
+            .ticket-reply-bar {
+                padding: 10px 14px;
+            }
+            .ticket-reply-bar input {
+                flex: 1 1 100%;
+                height: 38px;
+            }
+            .ticket-reply-bar .btn-primary {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+        @media (max-width: 380px) {
+            #ticket-filter-dropdown-menu {
+                left: 0;
+                right: auto;
+            }
         }
 
         #mobile-kbd-input {
@@ -2642,10 +2748,6 @@
                             <h2>Help Desk Tickets</h2>
                         </div>
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <button type="button" class="btn-secondary" id="btn-demo-ctrl-h" style="display:none;" onclick="openDemoRequestHelpModal()">
-                                <i data-lucide="sparkles" style="width: 13px; height: 13px;"></i>
-                                <span>Simulate Ctrl+H Request</span>
-                            </button>
                             <div class="custom-dropdown" id="ticket-filter-dropdown">
                                 <button type="button" class="dropdown-trigger" onclick="toggleDropdown('ticket-filter-dropdown')">
                                     <i data-lucide="filter" style="width: 13px; height: 13px; color: var(--text-muted);"></i>
@@ -3048,50 +3150,6 @@
                         </div>
                     </div>
                 </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Simulated Ctrl+H Request Help Modal (Demo Workstation) -->
-    <div id="demo-ticket-modal" class="modal-overlay" style="z-index: 165;" onclick="if(event.target===this)closeDemoRequestHelpModal()">
-        <div class="custom-dialog-card" style="max-width: 440px; overflow: visible;" onclick="event.stopPropagation()">
-            <div style="display:flex; align-items:center; justify-content:space-between;">
-                <div class="dialog-title">Request IT Help (Ctrl+H Demo)</div>
-                <button type="button" onclick="closeDemoRequestHelpModal()" style="border:none; background:transparent; font-size:18px; color:var(--text-muted); cursor:pointer;">&times;</button>
-            </div>
-            <div style="font-size:12px; color:var(--text-muted); background:#F8FAFC; border:1px solid var(--border-light); border-radius:8px; padding:8px 10px;">
-                PC: <strong>DEMO-WORKSTATION-01</strong> (10.24.0.15) • Windows 11 Pro
-            </div>
-            <div class="meta-field-group">
-                <label>Your Name</label>
-                <input type="text" id="demo-tck-name" class="meta-input" value="Alex">
-            </div>
-            <div class="meta-field-group">
-                <label>Subject</label>
-                <input type="text" id="demo-tck-subject" class="meta-input" placeholder="e.g. Outlook keeps asking for password">
-            </div>
-            <div class="meta-field-group">
-                <label>Priority</label>
-                <div class="custom-dropdown" id="demo-prio-dropdown">
-                    <button type="button" class="dropdown-trigger" onclick="toggleDropdown('demo-prio-dropdown')" style="width:100%; justify-content:space-between;">
-                        <span id="demo-prio-label">High</span>
-                        <i data-lucide="chevron-down" style="width: 13px; height: 13px;"></i>
-                    </button>
-                    <div class="dropdown-menu" id="demo-prio-dropdown-menu" style="width:100%;">
-                        <div class="dropdown-item" onclick="selectDemoPriority('low', 'Low', event)"><span>Low</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
-                        <div class="dropdown-item" onclick="selectDemoPriority('normal', 'Normal', event)"><span>Normal</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
-                        <div class="dropdown-item selected" onclick="selectDemoPriority('high', 'High', event)"><span>High</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
-                        <div class="dropdown-item" onclick="selectDemoPriority('urgent', 'Urgent', event)"><span>Urgent</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
-                    </div>
-                </div>
-            </div>
-            <div class="meta-field-group">
-                <label>Request Details</label>
-                <textarea id="demo-tck-desc" class="meta-textarea" placeholder="Describe the issue..."></textarea>
-            </div>
-            <div class="dialog-actions">
-                <button type="button" class="btn-secondary" onclick="closeDemoRequestHelpModal()">Cancel</button>
-                <button type="button" class="btn-primary" onclick="submitDemoRequestHelp()">Submit Request</button>
             </div>
         </div>
     </div>
@@ -3773,7 +3831,6 @@
         let helpTickets = [];
         let selectedTicketId = null;
         let ticketStatusFilter = 'all';
-        let demoTicketPriority = 'high';
 
         async function loadAdminDevices() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
@@ -4292,11 +4349,6 @@
                 devices.set(dev.id, dev);
                 if (dev.status === 'online') onlineCount++;
             });
-
-            const demoBtn = document.getElementById('btn-demo-ctrl-h');
-            if (demoBtn) {
-                demoBtn.style.display = Array.from(devices.values()).some(d => d.demo) ? 'inline-flex' : 'none';
-            }
 
             renderDeviceGrid();
             renderAdminDevicesTable(deviceList);
@@ -5344,11 +5396,6 @@
                 if (!remoteControlActive || !activeInspectorId) return;
                 if (e.key === 'F12' || (e.ctrlKey && e.key === 'r')) return;
                 e.preventDefault();
-                const curDev = devices.get(activeInspectorId);
-                if (curDev && curDev.demo && e.ctrlKey && e.key.toLowerCase() === 'h') {
-                    openDemoRequestHelpModal();
-                    return;
-                }
                 handleDemoInteraction('key', { key: e.key, ctrl: e.ctrlKey, alt: e.altKey });
 
                 if (ws && ws.readyState === WebSocket.OPEN) {
@@ -6141,9 +6188,9 @@
                             </div>
                         </div>
                         <div style="font-size:13px; font-weight:700; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.subject)}</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between;">
-                            <span>${escapeHtml(t.requester)} • ${hostDisplay}</span>
-                            <span>${escapeHtml(new Date(t.updatedAt || t.createdAt).toLocaleTimeString())}</span>
+                        <div style="font-size:11.5px; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                            <span style="min-width:0; overflow-wrap:anywhere;">${escapeHtml(t.requester)} • ${hostDisplay}</span>
+                            <span style="white-space:nowrap;">${escapeHtml(new Date(t.updatedAt || t.createdAt).toLocaleTimeString())}</span>
                         </div>
                     </div>
                 `;
@@ -6184,15 +6231,15 @@
             const canConnect = Boolean(dev && dev.status === 'online');
 
             panel.innerHTML = `
-                <div class="admin-card-header" style="flex-wrap:wrap; gap:10px; padding:14px 16px;">
-                    <div style="min-width:0; flex:1;">
-                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <span style="font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--brand-primary); font-weight:700;">${escapeHtml(t.id)}</span>
+                <div class="ticket-detail-header">
+                    <div class="ticket-detail-title">
+                        <div class="ticket-detail-id-row">
+                            <span class="ticket-detail-id">${escapeHtml(t.id)}</span>
                             <span class="ticket-prio-pill ${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span>
                         </div>
-                        <h3 style="margin-top:4px; font-size:15px;">${escapeHtml(t.subject)}</h3>
+                        <h3 class="ticket-detail-subject">${escapeHtml(t.subject)}</h3>
                     </div>
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div class="ticket-detail-actions">
                         ${t.deviceId ? `<button type="button" class="btn-icon-action primary" onclick="openInspector('${escapeHtml(t.deviceId)}')" ${canConnect ? '' : 'title="Machine currently offline"'}>Connect Console</button>` : ''}
                         <div class="custom-dropdown" id="ticket-status-dropdown">
                             <button type="button" class="dropdown-trigger" onclick="toggleDropdown('ticket-status-dropdown')" style="padding:5px 10px;">
@@ -6277,69 +6324,6 @@
                     if (selectedTicketId === ticketId) selectedTicketId = helpTickets[0] ? helpTickets[0].id : null;
                     updateTicketBadgeCount();
                     renderTicketsView();
-                }
-            } catch (e) {}
-        }
-
-        function openDemoRequestHelpModal() {
-            document.getElementById('demo-tck-subject').value = '';
-            document.getElementById('demo-tck-desc').value = '';
-            document.getElementById('demo-ticket-modal').classList.add('open');
-        }
-
-        function closeDemoRequestHelpModal() {
-            document.getElementById('demo-ticket-modal').classList.remove('open');
-        }
-
-        function selectDemoPriority(val, label, ev) {
-            demoTicketPriority = val;
-            document.getElementById('demo-prio-label').textContent = label;
-            document.querySelectorAll('#demo-prio-dropdown-menu .dropdown-item').forEach(el => el.classList.remove('selected'));
-            if (ev && ev.currentTarget) ev.currentTarget.classList.add('selected');
-            document.getElementById('demo-prio-dropdown-menu')?.classList.remove('open');
-        }
-
-        async function submitDemoRequestHelp() {
-            const dev = devices.get('demo-workstation-01') || { hostname: 'DEMO-WORKSTATION-01', ip: '10.24.0.15', os: 'Windows 11 Pro', cpu: 26, ram: 48 };
-            const subject = (document.getElementById('demo-tck-subject').value || '').trim();
-            const desc = (document.getElementById('demo-tck-desc').value || '').trim();
-            const requester = (document.getElementById('demo-tck-name').value || 'Alex').trim();
-            if (!subject) return;
-
-            let snapshot = '';
-            try {
-                const c = document.getElementById('canvas-demo-workstation-01') || modalCanvasEl;
-                if (c) snapshot = c.toDataURL('image/jpeg', 0.55);
-            } catch (e) {}
-
-            try {
-                const res = await fetch('/api/tickets', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
-                    body: JSON.stringify({
-                        deviceId: 'demo-workstation-01',
-                        hostname: dev.hostname,
-                        ip: dev.ip,
-                        os: dev.os,
-                        windowsUser: requester,
-                        requester,
-                        subject,
-                        priority: demoTicketPriority,
-                        description: desc || subject,
-                        cpu: dev.cpu,
-                        ram: dev.ram,
-                        snapshot
-                    })
-                });
-                if (res.ok) {
-                    const data = await res.json();
-                    closeDemoRequestHelpModal();
-                    if (data.ticket) {
-                        selectedTicketId = data.ticket.id;
-                        if (!helpTickets.some(t => t.id === data.ticket.id)) helpTickets.unshift(data.ticket);
-                    }
-                    updateTicketBadgeCount();
-                    switchView('tickets');
                 }
             } catch (e) {}
         }

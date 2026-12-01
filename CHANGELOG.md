@@ -3,7 +3,7 @@
 ## v2.8.0
 - Added Windows `Ctrl+H` global hotkey in `agent/agent.py` launching a Request Help dialog that auto-collects hostname, IP, OS, logged-in user, CPU/RAM, and an optional screen snapshot (`ticket_submit`).
 - Added Help Desk tickets (`server/tickets.json`, `/tickets` view, `/api/tickets*` APIs restricted to authenticated technicians and admins) with status/priority filters, one-click console launch, and persistent threads.
-- Added two-way Windows notification popups (`ticket_reply` -> `ticket_user_reply`) when technicians respond, plus a `Simulate Ctrl+H Request` flow on `DEMO-WORKSTATION-01`.
+- Added two-way Windows notification popups (`ticket_reply` -> `ticket_user_reply`) when technicians respond from `/tickets`.
 
 ## v2.7.0
 - Added device aliases, color tags (`blue`, `emerald`, `amber`, `rose`, `violet`, `indigo`, `slate`), shared technician notes (`server/device_meta.json`), and `/fleet` tag filter pills + search matching.
