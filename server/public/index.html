@@ -2287,6 +2287,10 @@
                                     </tbody>
                                 </table>
                             </div>
+                            <div class="pagination-container" id="audit-pagination-bar" style="margin-top: 0; border: none; border-top: 1px solid var(--border-light); border-radius: 0; box-shadow: none;">
+                                <div class="pagination-info" id="audit-pagination-info">Showing 0 of 0 events</div>
+                                <div class="pagination-buttons" id="audit-pagination-buttons"></div>
+                            </div>
                         </div>
 
                     </div>
@@ -2803,6 +2807,7 @@
             } else if (tabName === 'audit') {
                 document.getElementById('admin-tab-audit').style.display = 'block';
                 document.getElementById('subnav-admin-audit')?.classList.add('active');
+                loadAdminData();
             }
 
             if (currentView === 'admin') {
@@ -3127,10 +3132,30 @@
             }
         }
 
-        function renderAuditTable(auditList) {
+        let auditLogCache = [];
+        let auditCurrentPage = 1;
+        const auditItemsPerPage = 6;
+
+        function renderAuditTable(auditList, preservePage = false) {
+            auditLogCache = Array.isArray(auditList) ? auditList : [];
+            if (!preservePage) auditCurrentPage = 1;
+            const totalItems = auditLogCache.length;
+            const totalPages = Math.max(1, Math.ceil(totalItems / auditItemsPerPage));
+            if (auditCurrentPage > totalPages) auditCurrentPage = totalPages;
+
             const tbody = document.getElementById('admin-audit-table-body');
             tbody.innerHTML = '';
-            auditList.slice(0, 50).forEach(log => {
+
+            if (totalItems === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: var(--text-muted);">No audit events recorded yet.</td></tr>';
+                renderAuditPaginationBar(0, 1);
+                return;
+            }
+
+            const startIdx = (auditCurrentPage - 1) * auditItemsPerPage;
+            const pageSlice = auditLogCache.slice(startIdx, startIdx + auditItemsPerPage);
+
+            pageSlice.forEach(log => {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td style="font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--text-muted);">${escapeHtml(new Date(log.timestamp).toLocaleTimeString())}</td>
@@ -3141,6 +3166,62 @@
                 `;
                 tbody.appendChild(tr);
             });
+
+            renderAuditPaginationBar(totalItems, totalPages);
+        }
+
+        function renderAuditPaginationBar(totalItems, totalPages) {
+            const infoEl = document.getElementById('audit-pagination-info');
+            const btnsEl = document.getElementById('audit-pagination-buttons');
+            if (!infoEl || !btnsEl) return;
+            btnsEl.innerHTML = '';
+
+            if (totalItems === 0) {
+                infoEl.textContent = 'No audit events';
+                return;
+            }
+
+            const start = (auditCurrentPage - 1) * auditItemsPerPage + 1;
+            const end = Math.min(start + auditItemsPerPage - 1, totalItems);
+            infoEl.textContent = `Showing ${start}-${end} of ${totalItems} events`;
+
+            const prevBtn = document.createElement('button');
+            prevBtn.className = 'btn-page';
+            prevBtn.innerHTML = '‹';
+            prevBtn.disabled = auditCurrentPage === 1;
+            prevBtn.onclick = () => { if (auditCurrentPage > 1) { auditCurrentPage--; renderAuditTable(auditLogCache, true); } };
+            btnsEl.appendChild(prevBtn);
+
+            const pages = [];
+            for (let p = 1; p <= totalPages; p++) {
+                if (totalPages <= 7 || p === 1 || p === totalPages || Math.abs(p - auditCurrentPage) <= 1) {
+                    pages.push(p);
+                } else if (pages[pages.length - 1] !== '...') {
+                    pages.push('...');
+                }
+            }
+
+            pages.forEach(p => {
+                if (p === '...') {
+                    const dots = document.createElement('span');
+                    dots.textContent = '...';
+                    dots.style.cssText = 'padding: 0 4px; color: var(--text-muted); font-size: 12px;';
+                    btnsEl.appendChild(dots);
+                    return;
+                }
+                const pBtn = document.createElement('button');
+                pBtn.className = 'btn-page' + (p === auditCurrentPage ? ' active' : '');
+                pBtn.textContent = p;
+                pBtn.onclick = () => { auditCurrentPage = p; renderAuditTable(auditLogCache, true); };
+                btnsEl.appendChild(pBtn);
+            });
+
+            const nextBtn = document.createElement('button');
+            nextBtn.className = 'btn-page';
+            nextBtn.innerHTML = '›';
+            nextBtn.disabled = auditCurrentPage === totalPages;
+            nextBtn.onclick = () => { if (auditCurrentPage < totalPages) { auditCurrentPage++; renderAuditTable(auditLogCache, true); } };
+            btnsEl.appendChild(nextBtn);
         }
 
         async function promptCreateUser() {
