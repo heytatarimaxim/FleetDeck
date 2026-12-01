@@ -1515,6 +1515,21 @@ function buildDemoScriptOutput(command) {
     return `[DEMO-WORKSTATION-01] Executed script cleanly:\n${String(command).trim().split('\n')[0]}`;
 }
 
+function pickFreeOnDutyTech() {
+    const onDutyUsers = users.filter(u => u.onDuty !== false);
+    if (onDutyUsers.length === 0) return null;
+    let best = onDutyUsers[0];
+    let bestLoad = Infinity;
+    for (const u of onDutyUsers) {
+        const load = ticketsStore.filter(t => t.status !== 'resolved' && t.assignedTo === u.id).length;
+        if (load < bestLoad) {
+            bestLoad = load;
+            best = u;
+        }
+    }
+    return best;
+}
+
 function createHelpDeskTicket(fields) {
     const now = new Date().toISOString();
     const num = Math.floor(1000 + Math.random() * 9000);
@@ -1525,6 +1540,8 @@ function createHelpDeskTicket(fields) {
     const snapshot = (typeof fields.snapshot === 'string' && fields.snapshot.startsWith('data:image/') && fields.snapshot.length <= 350000)
         ? fields.snapshot
         : '';
+
+    const autoTech = pickFreeOnDutyTech();
 
     const ticket = {
         id: `TCK-${num}`,
@@ -1538,6 +1555,8 @@ function createHelpDeskTicket(fields) {
         subject: String(fields.subject || 'Support Request').trim().slice(0, 120),
         priority,
         status: 'open',
+        assignedTo: autoTech ? autoTech.id : null,
+        assignedToName: autoTech ? autoTech.name : null,
         metrics: {
             cpu: Number(fields.cpu ?? (dev && dev.cpu) ?? 0),
             ram: Number(fields.ram ?? (dev && dev.ram) ?? 0)

@@ -7282,8 +7282,8 @@
             if (!sessionToken) return;
             try {
                 const [res, aRes] = await Promise.all([
-                    fetch('/api/tickets', { headers: { 'Authorization': `Bearer ${sessionToken}` } }),
-                    fetch('/api/tickets/assignees', { headers: { 'Authorization': `Bearer ${sessionToken}` } })
+                    fetch('/api/tickets', { cache: 'no-store', headers: { 'Authorization': `Bearer ${sessionToken}` } }),
+                    fetch('/api/tickets/assignees', { cache: 'no-store', headers: { 'Authorization': `Bearer ${sessionToken}` } })
                 ]);
                 if (aRes && aRes.ok) {
                     const aData = await aRes.json();
