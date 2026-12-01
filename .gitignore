@@ -10,6 +10,7 @@ __pycache__/
 !.env.example
 server/users.json
 server/devices.json
+server/device_meta.json
 server/tokens.json
 server/sessions.json
 server/*.log

@@ -749,16 +749,71 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // ----------------------------------------------------
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
-const CURRENT_AGENT_VERSION = "2.6.0";
+const CURRENT_AGENT_VERSION = "2.7.0";
 const DEMO_DEVICE_ID = 'demo-workstation-01';
 const devicesFilePath = path.join(__dirname, 'devices.json');
+const deviceMetaFilePath = path.join(__dirname, 'device_meta.json');
 const devicesRegistry = new Map(); // id -> info
+const deviceMetaMap = new Map();   // id -> { alias, tags, notes, updatedAt, updatedBy }
+const supportChatHistory = new Map(); // id -> Array<{ id, sender, author, text, timestamp }>
 const agentSockets = new Map();    // id -> ws
 const viewers = new Set();         // Set of viewer ws
 
+const ALLOWED_TAG_COLORS = new Set(['blue', 'emerald', 'amber', 'rose', 'violet', 'indigo', 'slate']);
+
+function loadDeviceMetaFromDisk() {
+    try {
+        if (fs.existsSync(deviceMetaFilePath)) {
+            const raw = fs.readFileSync(deviceMetaFilePath, 'utf8');
+            const obj = JSON.parse(raw);
+            if (obj && typeof obj === 'object') {
+                for (const [id, meta] of Object.entries(obj)) {
+                    deviceMetaMap.set(id, meta);
+                }
+            }
+        }
+    } catch (e) {
+        console.error('Failed to load device metadata from disk:', e);
+    }
+}
+loadDeviceMetaFromDisk();
+
+function saveDeviceMetaToDisk() {
+    try {
+        fs.writeFileSync(deviceMetaFilePath, JSON.stringify(Object.fromEntries(deviceMetaMap.entries()), null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save device metadata to disk:', e);
+    }
+}
+
+function applyMetaToDevice(dev) {
+    if (!dev) return dev;
+    const saved = deviceMetaMap.get(dev.id);
+    const defaultDemoMeta = dev.id === DEMO_DEVICE_ID ? {
+        alias: 'Front Desk Win11',
+        tags: [{ label: 'Office', color: 'blue' }, { label: 'Win11', color: 'indigo' }],
+        notes: 'Demo machine for testing aliases, color tags, tech notes, and live support chat.'
+    } : null;
+    const meta = saved || defaultDemoMeta || {};
+    dev.alias = meta.alias || '';
+    dev.tags = Array.isArray(meta.tags) ? meta.tags : [];
+    dev.notes = meta.notes || '';
+    dev.metaUpdatedAt = meta.updatedAt || null;
+    dev.metaUpdatedBy = meta.updatedBy || null;
+    return dev;
+}
+
+function pushSupportChatMsg(deviceId, entry) {
+    if (!supportChatHistory.has(deviceId)) supportChatHistory.set(deviceId, []);
+    const list = supportChatHistory.get(deviceId);
+    list.push(entry);
+    if (list.length > 50) list.shift();
+    return entry;
+}
+
 function ensureDemoDevice() {
     if (process.env.FLEETDECK_DISABLE_DEMO === 'true') return;
-    devicesRegistry.set(DEMO_DEVICE_ID, {
+    const dev = applyMetaToDevice({
         id: DEMO_DEVICE_ID,
         hostname: 'DEMO-WORKSTATION-01',
         ip: '10.24.0.15',
@@ -774,6 +829,7 @@ function ensureDemoDevice() {
         demo: true,
         lastSeen: Date.now()
     });
+    devicesRegistry.set(DEMO_DEVICE_ID, dev);
 }
 
 function loadDevicesFromDisk() {
@@ -784,6 +840,7 @@ function loadDevicesFromDisk() {
             for (const item of list) {
                 item.status = 'offline';
                 item.version = item.version || '1.0.0';
+                applyMetaToDevice(item);
                 devicesRegistry.set(item.id, item);
             }
             console.log(`[FleetDeck Hub] Loaded ${devicesRegistry.size} persistent enrolled device(s) from disk.`);
@@ -865,10 +922,53 @@ app.delete('/api/admin/devices/:id', authMiddleware, adminOnlyMiddleware, (req, 
     }
     agentSockets.delete(id);
     devicesRegistry.delete(id);
+    deviceMetaMap.delete(id);
+    supportChatHistory.delete(id);
     saveDevicesToDisk();
+    saveDeviceMetaToDisk();
     logAudit(`${req.user.name} (admin)`, 'Delete Device', dev.hostname || id, `Deregistered device ${id}`);
     broadcastDeviceList();
     res.json({ success: true, deletedId: id });
+});
+
+// Update Device Alias, Tags & Technician Notes (Admin & Tech allowed)
+app.put('/api/devices/:id/meta', authMiddleware, (req, res) => {
+    const { id } = req.params;
+    const dev = devicesRegistry.get(id);
+    if (!dev) {
+        return res.status(404).json({ error: 'Device not found' });
+    }
+    const rawAlias = typeof req.body.alias === 'string' ? req.body.alias.trim().slice(0, 64) : (dev.alias || '');
+    const rawNotes = typeof req.body.notes === 'string' ? req.body.notes.slice(0, 4000) : (dev.notes || '');
+    const rawTags = Array.isArray(req.body.tags) ? req.body.tags : (dev.tags || []);
+    const cleanTags = [];
+    const seen = new Set();
+    for (const item of rawTags) {
+        if (!item) continue;
+        const label = String(typeof item === 'string' ? item : item.label || '').trim().slice(0, 24);
+        if (!label) continue;
+        const key = label.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const color = (typeof item === 'object' && ALLOWED_TAG_COLORS.has(item.color)) ? item.color : 'blue';
+        cleanTags.push({ label, color });
+        if (cleanTags.length >= 6) break;
+    }
+
+    const meta = {
+        alias: rawAlias,
+        tags: cleanTags,
+        notes: rawNotes,
+        updatedAt: new Date().toISOString(),
+        updatedBy: req.user.name
+    };
+    deviceMetaMap.set(id, meta);
+    saveDeviceMetaToDisk();
+    applyMetaToDevice(dev);
+
+    logAudit(`${req.user.name} (${req.user.role})`, 'Device Metadata', dev.alias || dev.hostname, `${cleanTags.length} tag(s) updated`);
+    broadcastDeviceList();
+    res.json({ success: true, device: dev });
 });
 
 // SPA UI routes so direct loads and page refreshes preserve route paths
@@ -1183,6 +1283,7 @@ wss.on('connection', (ws, req) => {
                         desktop: String(data.desktop || 'Default'),
                         lastSeen: Date.now()
                     };
+                    applyMetaToDevice(dev);
                     devicesRegistry.set(clientId, dev);
                 } else {
                     dev.hostname = data.hostname || dev.hostname;
@@ -1324,6 +1425,24 @@ wss.on('connection', (ws, req) => {
                 return;
             }
 
+            // 4c. On-Screen Support Chat Reply from Agent -> Viewers
+            if (data.type === 'support_chat' && clientType === 'agent') {
+                const text = String(data.text || '').trim().slice(0, 1500);
+                if (!text) return;
+                const msgObj = pushSupportChatMsg(clientId, {
+                    id: 'chat-' + crypto.randomUUID().slice(0, 8),
+                    sender: 'remote_user',
+                    author: String(data.author || 'Desktop User').trim().slice(0, 64),
+                    text,
+                    timestamp: new Date().toISOString()
+                });
+                const payload = JSON.stringify({ type: 'support_chat_msg', id: clientId, message: msgObj });
+                for (const v of viewers) {
+                    if (v.readyState === WebSocket.OPEN) v.send(payload);
+                }
+                return;
+            }
+
             // 5. Machine Control: PowerShell Execution (Both Admin & Tech allowed)
             if (data.type === 'send_cmd' && clientType === 'viewer' && viewerUser) {
                 if (data.targetId === DEMO_DEVICE_ID && handleDemoDeviceMessage(ws, data, viewerUser)) return;
@@ -1429,6 +1548,65 @@ wss.on('connection', (ws, req) => {
                     sock.send(JSON.stringify({
                         type: 'select_monitor',
                         index: data.index
+                    }));
+                }
+                return;
+            }
+
+            // 9c. Support Chat History Request & Viewer -> Agent Message
+            if (data.type === 'support_history' && clientType === 'viewer' && viewerUser && data.targetId) {
+                ws.send(JSON.stringify({
+                    type: 'support_history',
+                    id: data.targetId,
+                    messages: supportChatHistory.get(data.targetId) || []
+                }));
+                return;
+            }
+
+            if (data.type === 'support_chat' && clientType === 'viewer' && viewerUser && data.targetId) {
+                const text = String(data.text || '').trim().slice(0, 1500);
+                if (!text) return;
+                const dev = devicesRegistry.get(data.targetId);
+                const msgObj = pushSupportChatMsg(data.targetId, {
+                    id: 'chat-' + crypto.randomUUID().slice(0, 8),
+                    sender: 'tech',
+                    author: viewerUser.name,
+                    role: viewerUser.role,
+                    text,
+                    prompt: data.prompt !== false,
+                    timestamp: new Date().toISOString()
+                });
+                logAudit(`${viewerUser.name} (${viewerUser.role})`, 'Support Chat', dev ? (dev.alias || dev.hostname) : data.targetId, text.slice(0, 80));
+
+                const broadcastPayload = JSON.stringify({ type: 'support_chat_msg', id: data.targetId, message: msgObj });
+                for (const v of viewers) {
+                    if (v.readyState === WebSocket.OPEN) v.send(broadcastPayload);
+                }
+
+                if (data.targetId === DEMO_DEVICE_ID) {
+                    setTimeout(() => {
+                        const demoReply = pushSupportChatMsg(DEMO_DEVICE_ID, {
+                            id: 'chat-' + crypto.randomUUID().slice(0, 8),
+                            sender: 'remote_user',
+                            author: 'Alex (Local User)',
+                            text: `Got it ("${text.slice(0, 48)}"). Screen is ready whenever you need.`,
+                            timestamp: new Date().toISOString()
+                        });
+                        const replyPayload = JSON.stringify({ type: 'support_chat_msg', id: DEMO_DEVICE_ID, message: demoReply });
+                        for (const v of viewers) {
+                            if (v.readyState === WebSocket.OPEN) v.send(replyPayload);
+                        }
+                    }, 850);
+                    return;
+                }
+
+                const sock = agentSockets.get(data.targetId);
+                if (sock && sock.readyState === WebSocket.OPEN) {
+                    sock.send(JSON.stringify({
+                        type: 'support_chat',
+                        author: viewerUser.name,
+                        text,
+                        prompt: data.prompt !== false
                     }));
                 }
                 return;

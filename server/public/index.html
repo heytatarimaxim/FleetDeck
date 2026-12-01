@@ -1263,6 +1263,274 @@
             min-height: 14px;
         }
 
+        /* Device Aliases, Color Tags & Tech Notes */
+        .tag-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 10.5px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid transparent;
+            white-space: nowrap;
+        }
+        .tag-chip.blue { background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE; }
+        .tag-chip.emerald { background: #ECFDF5; color: #047857; border-color: #A7F3D0; }
+        .tag-chip.amber { background: #FFFBEB; color: #B45309; border-color: #FDE68A; }
+        .tag-chip.rose { background: #FFF1F2; color: #BE123C; border-color: #FECDD3; }
+        .tag-chip.violet { background: #F5F3FF; color: #6D28D9; border-color: #DDD6FE; }
+        .tag-chip.indigo { background: #EEF2FF; color: #4338CA; border-color: #C7D2FE; }
+        .tag-chip.slate { background: #F1F5F9; color: #334155; border-color: #CBD5E1; }
+
+        .tag-chip-rm {
+            background: none;
+            border: none;
+            color: inherit;
+            cursor: pointer;
+            font-size: 12px;
+            line-height: 1;
+            padding: 0 1px;
+            opacity: 0.75;
+        }
+
+        .card-tags-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            padding: 8px 16px 0 16px;
+        }
+
+        .card-note-preview {
+            padding: 6px 16px 0 16px;
+            font-size: 11.5px;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .fleet-tag-bar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 14px;
+        }
+
+        .tag-filter-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 600;
+            border: 1px solid var(--border-light);
+            background: var(--bg-surface);
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+
+        .tag-filter-pill.active {
+            background: var(--brand-primary);
+            color: #FFFFFF;
+            border-color: var(--brand-primary);
+        }
+
+        /* Console Panel Segmented Tabs (Shell | Chat | Notes) */
+        .console-tabs {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            background: #0B0F19;
+            border: 1px solid #1F2937;
+            border-radius: 7px;
+            padding: 2px;
+        }
+
+        .console-tab-btn {
+            position: relative;
+            background: transparent;
+            border: none;
+            color: #94A3B8;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+
+        .console-tab-btn.active {
+            background: #1E293B;
+            color: #F8FAFC;
+        }
+
+        .chat-unread-dot {
+            display: none;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #38BDF8;
+            margin-left: 4px;
+            vertical-align: middle;
+        }
+
+        .chat-unread-dot.show {
+            display: inline-block;
+        }
+
+        #terminal-chat-view, #terminal-notes-view {
+            display: none;
+            flex: 1;
+            min-height: 0;
+            flex-direction: column;
+            background: #0B0F19;
+        }
+
+        .support-chat-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .support-bubble {
+            max-width: 88%;
+            padding: 8px 10px;
+            border-radius: 9px;
+            font-size: 12px;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+
+        .support-bubble.tech {
+            align-self: flex-end;
+            background: #1D4ED8;
+            color: #FFFFFF;
+        }
+
+        .support-bubble.remote_user {
+            align-self: flex-start;
+            background: #1E293B;
+            color: #E2E8F0;
+            border: 1px solid #334155;
+        }
+
+        .support-bubble-meta {
+            font-size: 10px;
+            opacity: 0.75;
+            margin-bottom: 2px;
+        }
+
+        .support-chat-input-bar {
+            padding: 8px 10px;
+            background: #111827;
+            border-top: 1px solid #1F2937;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .support-chat-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .support-chat-row input {
+            flex: 1;
+            min-width: 0;
+            height: 32px;
+            border-radius: 6px;
+            border: 1px solid #334155;
+            background: #0B0F19;
+            color: #F8FAFC;
+            padding: 0 10px;
+            font-size: 12px;
+            outline: none;
+        }
+
+        .support-chat-row input:focus {
+            border-color: #38BDF8;
+        }
+
+        .notes-inline-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .notes-inline-label {
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #94A3B8;
+        }
+
+        .notes-inline-input, .notes-inline-textarea {
+            width: 100%;
+            border: 1px solid #1F2937;
+            background: #111827;
+            color: #F8FAFC;
+            border-radius: 7px;
+            padding: 8px 10px;
+            font-size: 12px;
+            font-family: inherit;
+            outline: none;
+        }
+
+        .notes-inline-textarea {
+            min-height: 110px;
+            resize: vertical;
+        }
+
+        .notes-inline-input:focus, .notes-inline-textarea:focus {
+            border-color: #38BDF8;
+        }
+
+        .meta-field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .meta-field-group label {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: var(--text-secondary);
+        }
+
+        .meta-input, .meta-textarea, .meta-select {
+            width: 100%;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 13px;
+            font-family: inherit;
+            color: var(--text-primary);
+            background: #F8FAFC;
+            outline: none;
+        }
+
+        .meta-textarea {
+            min-height: 92px;
+            resize: vertical;
+        }
+
+        .meta-input:focus, .meta-textarea:focus {
+            border-color: var(--brand-primary);
+            background: #FFFFFF;
+        }
+
         #mobile-kbd-input {
             position: fixed;
             left: -9999px;
@@ -2115,6 +2383,7 @@
                     </div>
 
                     <!-- 3 Per Row Device Grid -->
+                    <div class="fleet-tag-bar" id="fleet-tag-bar" style="display: none;"></div>
                     <div class="device-grid" id="devices-container">
                     </div>
 
@@ -2187,7 +2456,7 @@
                                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                     <button class="btn-icon-action primary" id="btn-ota-broadcast" onclick="broadcastOTAUpdate()" title="Push latest agent update to all connected Windows nodes without manual work" style="font-size: 12px; padding: 6px 12px;">
                                         <i data-lucide="upload-cloud" style="width: 14px; height: 14px;"></i>
-                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.6.0</span>)</span>
+                                        <span>Push OTA Update to Fleet (<span id="ota-btn-version">v2.7.0</span>)</span>
                                     </button>
                                     <button class="btn-primary" onclick="switchAdminTab('tokens')">
                                         <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
@@ -2398,6 +2667,13 @@
                     </button>
                     <input type="text" id="mobile-kbd-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true">
 
+                    <!-- Support Chat Quick Toggle -->
+                    <button class="btn-icon-action" id="btn-support-chat" onclick="switchConsoleTab('chat')" title="On-Screen Support Chat" style="padding: 4px 8px; font-size: 11px;">
+                        <i data-lucide="message-square" style="width: 13px; height: 13px;"></i>
+                        <span>Chat</span>
+                        <span class="chat-unread-dot" id="topbar-chat-dot"></span>
+                    </button>
+
                     <div class="btn-group" style="margin-right: 2px;">
                         <button class="btn-icon-action lock-action" title="Lock Workstation" onclick="sendActionToActive('lock')">
                             <i data-lucide="lock" style="width: 13px; height: 13px;"></i>
@@ -2433,14 +2709,17 @@
                     </div>
                 </div>
 
-                <!-- Interactive ConPTY PowerShell Terminal -->
+                <!-- Interactive ConPTY PowerShell, Support Chat & Tech Notes Panel -->
                 <div class="terminal-panel">
                     <div class="terminal-panel-header">
-                        <div style="display: flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;">
-                            <i data-lucide="terminal" style="width: 14px; height: 14px; color: #38BDF8;"></i>
-                            <span>PowerShell</span>
+                        <div class="console-tabs">
+                            <button type="button" class="console-tab-btn active" id="tab-console-shell" onclick="switchConsoleTab('shell')">Shell</button>
+                            <button type="button" class="console-tab-btn" id="tab-console-chat" onclick="switchConsoleTab('chat')">
+                                Chat<span class="chat-unread-dot" id="tab-chat-dot"></span>
+                            </button>
+                            <button type="button" class="console-tab-btn" id="tab-console-notes" onclick="switchConsoleTab('notes')">Notes</button>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                        <div id="shell-quick-actions" style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
                             <button class="btn-icon-action" style="padding: 2px 5px; font-size: 10.5px;" onclick="sendPtyInterrupt()" title="Send Ctrl+C">^C</button>
                             <button class="btn-icon-action" style="padding: 2px 5px; font-size: 10.5px;" onclick="runPtyQuickCmd('Get-Process | Sort-Object CPU -Descending | Select-Object -First 15 Name,Id,CPU\r')">ps</button>
                             <button class="btn-icon-action" style="padding: 2px 5px; font-size: 10.5px;" onclick="runPtyQuickCmd('ipconfig\r')">ip</button>
@@ -2450,7 +2729,78 @@
                     </div>
 
                     <div id="terminal-xterm-container"></div>
+
+                    <div id="terminal-chat-view">
+                        <div class="support-chat-list" id="support-chat-messages"></div>
+                        <div class="support-chat-input-bar">
+                            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #94A3B8; cursor: pointer;">
+                                <input type="checkbox" id="support-prompt-toggle" checked style="accent-color: #3B82F6;">
+                                Pop support prompt on remote desktop
+                            </label>
+                            <div class="support-chat-row">
+                                <input type="text" id="support-chat-input" placeholder="Send message to user screen..." onkeydown="if(event.key==='Enter'){event.preventDefault();sendSupportChat();}">
+                                <button type="button" class="btn-primary" style="padding: 5px 10px; font-size: 11.5px;" onclick="sendSupportChat()">Send</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="terminal-notes-view">
+                        <div class="notes-inline-body">
+                            <div>
+                                <div class="notes-inline-label" style="margin-bottom: 4px;">Device Alias</div>
+                                <input type="text" id="inline-meta-alias" class="notes-inline-input" placeholder="e.g. Reception PC" maxlength="64">
+                            </div>
+                            <div>
+                                <div class="notes-inline-label" style="margin-bottom: 4px;">Shared Technician Notes</div>
+                                <textarea id="inline-meta-notes" class="notes-inline-textarea" placeholder="Add hardware notes, user contacts, maintenance log..."></textarea>
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" class="btn-primary" style="flex:1; justify-content:center;" onclick="saveInlineDeviceNotes()">Save Notes</button>
+                                <button type="button" class="btn-secondary" style="background:#1E293B; color:#E2E8F0; border-color:#334155;" onclick="openDeviceMetaModal(activeInspectorId)">Edit Tags</button>
+                            </div>
+                            <div id="inline-meta-status" style="font-size: 11px; color: #38BDF8; min-height: 15px;"></div>
+                        </div>
+                    </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Device Metadata Editor Modal (Alias, Tags & Shared Tech Notes) -->
+    <div id="device-meta-modal" class="modal-overlay" style="z-index: 160;">
+        <div class="custom-dialog-card" style="max-width: 460px;" onclick="event.stopPropagation()">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+                <div class="dialog-title" id="meta-modal-title">Edit Device Details</div>
+                <button type="button" onclick="closeDeviceMetaModal()" style="border:none; background:transparent; font-size:18px; color:var(--text-muted); cursor:pointer;">&times;</button>
+            </div>
+            <div class="meta-field-group">
+                <label>Friendly Alias (leave empty to show hostname)</label>
+                <input type="text" id="meta-alias-input" class="meta-input" placeholder="e.g. Front Desk PC" maxlength="64">
+            </div>
+            <div class="meta-field-group">
+                <label>Tags (up to 6)</label>
+                <div id="meta-tags-list" style="display:flex; flex-wrap:wrap; gap:6px; min-height:24px;"></div>
+                <div style="display:flex; gap:6px; margin-top:4px;">
+                    <input type="text" id="meta-tag-input" class="meta-input" placeholder="Add tag (e.g. Prod, Lab)" maxlength="24" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();addDraftTag();}">
+                    <select id="meta-tag-color" class="meta-select" style="width: 105px;">
+                        <option value="blue">Blue</option>
+                        <option value="indigo">Indigo</option>
+                        <option value="emerald">Green</option>
+                        <option value="amber">Amber</option>
+                        <option value="rose">Rose</option>
+                        <option value="violet">Violet</option>
+                        <option value="slate">Slate</option>
+                    </select>
+                    <button type="button" class="btn-secondary" onclick="addDraftTag()">Add</button>
+                </div>
+            </div>
+            <div class="meta-field-group">
+                <label>Technician Notes</label>
+                <textarea id="meta-notes-input" class="meta-textarea" placeholder="Location, owner, service history, quirks..."></textarea>
+            </div>
+            <div class="dialog-actions">
+                <button type="button" class="btn-secondary" onclick="closeDeviceMetaModal()">Cancel</button>
+                <button type="button" class="btn-primary" onclick="saveDeviceMetaModal()">Save Changes</button>
             </div>
         </div>
     </div>
@@ -3061,7 +3411,12 @@
             }
         }
 
-        let latestServerAgentVersion = '2.6.0';
+        let latestServerAgentVersion = '2.7.0';
+        let selectedTagFilter = 'all';
+        let editingMetaDeviceId = null;
+        let draftMetaTags = [];
+        let activeConsoleTab = 'shell';
+        const supportChatsByDevice = new Map();
 
         async function loadAdminDevices() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
@@ -3414,6 +3769,33 @@
                         if (msg.id === activeInspectorId) {
                             handleRemoteClipboardUpdate(msg.text || '');
                         }
+                    } else if (msg.type === 'support_history') {
+                        if (msg.id) {
+                            supportChatsByDevice.set(msg.id, Array.isArray(msg.messages) ? msg.messages : []);
+                            if (msg.id === activeInspectorId) renderSupportChat();
+                        }
+                    } else if (msg.type === 'support_chat_msg') {
+                        if (msg.id && msg.message) {
+                            const arr = supportChatsByDevice.get(msg.id) || [];
+                            if (!arr.some(m => m.id === msg.message.id)) arr.push(msg.message);
+                            supportChatsByDevice.set(msg.id, arr);
+                            if (msg.id === activeInspectorId) {
+                                renderSupportChat();
+                                if (activeConsoleTab !== 'chat') {
+                                    document.getElementById('tab-chat-dot')?.classList.add('show');
+                                    document.getElementById('topbar-chat-dot')?.classList.add('show');
+                                }
+                                const dev = devices.get(msg.id);
+                                if (dev && dev.demo && msg.message.sender === 'tech') {
+                                    demoDesktopState.supportPopup = {
+                                        author: msg.message.author || 'Technician',
+                                        text: msg.message.text || '',
+                                        until: Date.now() + 5000
+                                    };
+                                    renderInspectorFrame();
+                                }
+                            }
+                        }
                     } else if (msg.type === 'webrtc_answer' && peerConnection) {
                         peerConnection.setRemoteDescription(new RTCSessionDescription({
                             type: 'answer',
@@ -3549,11 +3931,18 @@
 
             if (searchQuery) {
                 const q = searchQuery.toLowerCase();
-                list = list.filter(d => 
-                    d.hostname.toLowerCase().includes(q) || 
-                    d.ip.toLowerCase().includes(q) || 
-                    d.os.toLowerCase().includes(q)
+                list = list.filter(d =>
+                    (d.alias || '').toLowerCase().includes(q) ||
+                    d.hostname.toLowerCase().includes(q) ||
+                    d.ip.toLowerCase().includes(q) ||
+                    d.os.toLowerCase().includes(q) ||
+                    (d.notes || '').toLowerCase().includes(q) ||
+                    (d.tags || []).some(t => (t.label || '').toLowerCase().includes(q))
                 );
+            }
+
+            if (selectedTagFilter !== 'all') {
+                list = list.filter(d => (d.tags || []).some(t => (t.label || '').toLowerCase() === selectedTagFilter));
             }
 
             if (currentSort === 'online') {
@@ -3565,7 +3954,41 @@
             return list;
         }
 
+        function renderTagFilterBar() {
+            const bar = document.getElementById('fleet-tag-bar');
+            if (!bar) return;
+            const counts = new Map();
+            for (const d of devices.values()) {
+                for (const t of (d.tags || [])) {
+                    const key = (t.label || '').toLowerCase();
+                    if (!key) continue;
+                    if (!counts.has(key)) counts.set(key, { label: t.label, color: t.color || 'blue', count: 0 });
+                    counts.get(key).count++;
+                }
+            }
+            if (counts.size === 0) {
+                bar.style.display = 'none';
+                bar.innerHTML = '';
+                return;
+            }
+            bar.style.display = 'flex';
+            let html = `<button type="button" class="tag-filter-pill ${selectedTagFilter === 'all' ? 'active' : ''}" onclick="selectTagFilter('all')">All Tags</button>`;
+            for (const [key, info] of counts.entries()) {
+                const activeCls = selectedTagFilter === key ? 'active' : '';
+                html += `<button type="button" class="tag-filter-pill ${activeCls}" onclick="selectTagFilter('${escapeHtml(key)}')">${escapeHtml(info.label)} <span style="opacity:0.7;">${info.count}</span></button>`;
+            }
+            bar.innerHTML = html;
+        }
+
+        function selectTagFilter(tagKey) {
+            selectedTagFilter = tagKey || 'all';
+            currentPage = 1;
+            renderTagFilterBar();
+            renderDeviceGrid();
+        }
+
         function renderDeviceGrid() {
+            renderTagFilterBar();
             const container = document.getElementById('devices-container');
             container.innerHTML = '';
             cardCanvasCache.clear();
@@ -3621,6 +4044,7 @@
                 `;
 
                 const safeId = escapeHtml(dev.id);
+                const safeTitle = escapeHtml(dev.alias || dev.hostname);
                 const safeHost = escapeHtml(dev.hostname);
                 const safeOs = escapeHtml(dev.os);
                 const safeIp = escapeHtml(dev.ip);
@@ -3628,19 +4052,28 @@
                 const cpuNum = Number(dev.cpu) || 0;
                 const ramNum = Number(dev.ram) || 0;
                 const demoTag = dev.demo ? '<span class="os-tag" style="background:#EEF2FF;color:#4F46E5;border:1px solid #C7D2FE;">Demo</span>' : '';
+                const subline = dev.alias ? `${safeHost} / ${safeIp}` : safeIp;
+                const tagsHtml = (dev.tags && dev.tags.length > 0)
+                    ? `<div class="card-tags-row">${dev.tags.map(t => `<span class="tag-chip ${escapeHtml(t.color || 'blue')}">${escapeHtml(t.label)}</span>`).join('')}</div>`
+                    : '';
+                const noteHtml = dev.notes
+                    ? `<div class="card-note-preview" title="${escapeHtml(dev.notes)}">Note: ${escapeHtml(dev.notes)}</div>`
+                    : '';
 
                 card.innerHTML = `
                     <div class="card-top">
                         <div class="host-info">
                             <h3>
-                                ${safeHost}
+                                ${safeTitle}
                                 <span class="os-tag">${safeOs}</span>
                                 ${demoTag}
                             </h3>
-                            <div class="host-ip">${safeIp}</div>
+                            <div class="host-ip">${subline}</div>
                         </div>
                         ${statusBadge}
                     </div>
+                    ${tagsHtml}
+                    ${noteHtml}
 
                     <div class="card-screen-wrap" onclick="openInspector('${safeId}')">
                         <canvas id="canvas-${safeId}" width="854" height="480"></canvas>
@@ -3684,6 +4117,9 @@
                             Console
                         </button>
                         <div class="btn-group">
+                            <button class="btn-icon-action" title="Edit Alias, Tags & Notes" onclick="openDeviceMetaModal('${safeId}')">
+                                <i data-lucide="tag" style="width: 13px; height: 13px;"></i>
+                            </button>
                             <button class="btn-icon-action lock-action" title="Lock Workstation" onclick="sendAction('${safeId}', 'lock')">
                                 <i data-lucide="lock" style="width: 13px; height: 13px;"></i>
                             </button>
@@ -3733,6 +4169,7 @@
             contextMenu: null,
             toastText: '',
             toastUntil: 0,
+            supportPopup: null,
             cursorX: 0.5,
             cursorY: 0.5
         };
@@ -4034,6 +4471,23 @@
                 ctx.fillText('Refresh Desktop', mx + 14 * s, my + 28 * s);
                 ctx.fillText('Open PowerShell PTY', mx + 14 * s, my + 58 * s);
                 ctx.fillText('Display Settings', mx + 14 * s, my + 88 * s);
+            }
+
+            // On-Screen Support Chat Banner
+            if (demoDesktopState.supportPopup && Date.now() < demoDesktopState.supportPopup.until) {
+                const bw = 420 * s, bh = 86 * s, bx = w - bw - 22 * s, by = h - 62 * s - bh;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
+                ctx.fillRect(bx, by, bw, bh);
+                ctx.strokeStyle = '#38BDF8';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(bx, by, bw, bh);
+                ctx.fillStyle = '#38BDF8';
+                ctx.font = `700 ${Math.round(12 * s)}px sans-serif`;
+                ctx.fillText(`Support Message from ${demoDesktopState.supportPopup.author}`, bx + 14 * s, by + 26 * s);
+                ctx.fillStyle = '#F8FAFC';
+                ctx.font = `500 ${Math.round(13.5 * s)}px sans-serif`;
+                ctx.fillText(String(demoDesktopState.supportPopup.text || '').slice(0, 48), bx + 14 * s, by + 54 * s);
+                ctx.lineWidth = 1;
             }
 
             // Toast notification if active
@@ -4952,13 +5406,173 @@
             xtermFitAddon = null;
         }
 
+        function openDeviceMetaModal(deviceId) {
+            const dev = devices.get(deviceId);
+            if (!dev) return;
+            editingMetaDeviceId = deviceId;
+            draftMetaTags = (dev.tags || []).map(t => ({ label: t.label, color: t.color || 'blue' }));
+            document.getElementById('meta-modal-title').textContent = `Edit Details: ${dev.hostname}`;
+            document.getElementById('meta-alias-input').value = dev.alias || '';
+            document.getElementById('meta-notes-input').value = dev.notes || '';
+            document.getElementById('meta-tag-input').value = '';
+            renderDraftTags();
+            document.getElementById('device-meta-modal').classList.add('open');
+        }
+
+        function closeDeviceMetaModal() {
+            editingMetaDeviceId = null;
+            document.getElementById('device-meta-modal').classList.remove('open');
+        }
+
+        function renderDraftTags() {
+            const list = document.getElementById('meta-tags-list');
+            if (!list) return;
+            if (draftMetaTags.length === 0) {
+                list.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">No tags yet.</span>';
+                return;
+            }
+            list.innerHTML = draftMetaTags.map((t, idx) =>
+                `<span class="tag-chip ${escapeHtml(t.color || 'blue')}">${escapeHtml(t.label)}<button type="button" class="tag-chip-rm" onclick="removeDraftTag(${idx})">&times;</button></span>`
+            ).join('');
+        }
+
+        function addDraftTag() {
+            const input = document.getElementById('meta-tag-input');
+            const colorSel = document.getElementById('meta-tag-color');
+            const label = (input.value || '').trim().slice(0, 24);
+            if (!label || draftMetaTags.length >= 6) return;
+            if (!draftMetaTags.some(t => t.label.toLowerCase() === label.toLowerCase())) {
+                draftMetaTags.push({ label, color: colorSel ? colorSel.value : 'blue' });
+            }
+            input.value = '';
+            renderDraftTags();
+        }
+
+        function removeDraftTag(idx) {
+            draftMetaTags.splice(idx, 1);
+            renderDraftTags();
+        }
+
+        async function persistDeviceMeta(deviceId, payload) {
+            const res = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/meta`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${sessionToken}`
+                },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || 'Failed to update device details');
+            }
+            const data = await res.json();
+            if (data.device) {
+                devices.set(deviceId, data.device);
+                renderDeviceGrid();
+                if (activeInspectorId === deviceId) {
+                    document.getElementById('modal-hostname').textContent = data.device.alias || data.device.hostname;
+                    document.getElementById('inline-meta-alias').value = data.device.alias || '';
+                    document.getElementById('inline-meta-notes').value = data.device.notes || '';
+                }
+            }
+            return data.device;
+        }
+
+        async function saveDeviceMetaModal() {
+            if (!editingMetaDeviceId) return;
+            const alias = document.getElementById('meta-alias-input').value.trim();
+            const notes = document.getElementById('meta-notes-input').value;
+            try {
+                await persistDeviceMeta(editingMetaDeviceId, { alias, tags: draftMetaTags, notes });
+                closeDeviceMetaModal();
+            } catch (e) {
+                showCustomConfirm('Error', e.message, 'danger', 'Close');
+            }
+        }
+
+        async function saveInlineDeviceNotes() {
+            if (!activeInspectorId) return;
+            const dev = devices.get(activeInspectorId);
+            const alias = document.getElementById('inline-meta-alias').value.trim();
+            const notes = document.getElementById('inline-meta-notes').value;
+            const statusEl = document.getElementById('inline-meta-status');
+            try {
+                await persistDeviceMeta(activeInspectorId, { alias, tags: (dev && dev.tags) || [], notes });
+                if (statusEl) statusEl.textContent = 'Saved notes and alias.';
+            } catch (e) {
+                if (statusEl) statusEl.textContent = e.message;
+            }
+        }
+
+        function switchConsoleTab(tabName) {
+            activeConsoleTab = tabName;
+            const shellEl = document.getElementById('terminal-xterm-container');
+            const chatEl = document.getElementById('terminal-chat-view');
+            const notesEl = document.getElementById('terminal-notes-view');
+            const quickEl = document.getElementById('shell-quick-actions');
+
+            document.querySelectorAll('.console-tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(`tab-console-${tabName}`)?.classList.add('active');
+
+            if (shellEl) shellEl.style.display = tabName === 'shell' ? 'block' : 'none';
+            if (quickEl) quickEl.style.display = tabName === 'shell' ? 'flex' : 'none';
+            if (chatEl) chatEl.style.display = tabName === 'chat' ? 'flex' : 'none';
+            if (notesEl) notesEl.style.display = tabName === 'notes' ? 'flex' : 'none';
+
+            if (tabName === 'chat') {
+                document.getElementById('tab-chat-dot')?.classList.remove('show');
+                document.getElementById('topbar-chat-dot')?.classList.remove('show');
+                renderSupportChat();
+                setTimeout(() => document.getElementById('support-chat-input')?.focus(), 40);
+            } else if (tabName === 'shell') {
+                setTimeout(fitAndResizePty, 40);
+            }
+        }
+
+        function renderSupportChat() {
+            const box = document.getElementById('support-chat-messages');
+            if (!box || !activeInspectorId) return;
+            const list = supportChatsByDevice.get(activeInspectorId) || [];
+            if (list.length === 0) {
+                box.innerHTML = '<div style="font-size:12px; color:#64748B; text-align:center; margin-top:24px;">Send a message to pop a support chat window onto the remote PC desktop.</div>';
+                return;
+            }
+            box.innerHTML = list.map(m => {
+                const cls = m.sender === 'remote_user' ? 'remote_user' : 'tech';
+                const ts = m.timestamp ? new Date(m.timestamp).toLocaleTimeString() : '';
+                return `<div class="support-bubble ${cls}"><div class="support-bubble-meta">${escapeHtml(m.author || m.sender)} • ${escapeHtml(ts)}</div><div>${escapeHtml(m.text)}</div></div>`;
+            }).join('');
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function sendSupportChat() {
+            const input = document.getElementById('support-chat-input');
+            const text = (input && input.value || '').trim();
+            if (!text || !activeInspectorId || !ws || ws.readyState !== WebSocket.OPEN) return;
+            const promptEl = document.getElementById('support-prompt-toggle');
+            ws.send(JSON.stringify({
+                type: 'support_chat',
+                targetId: activeInspectorId,
+                text,
+                prompt: promptEl ? promptEl.checked : true
+            }));
+            input.value = '';
+        }
+
         function openInspector(deviceId) {
             activeInspectorId = deviceId;
             const dev = devices.get(deviceId) || { hostname: 'Node', os: 'Windows', ip: '127.0.0.1' };
 
-            document.getElementById('modal-hostname').textContent = dev.hostname;
+            document.getElementById('modal-hostname').textContent = dev.alias || dev.hostname;
             document.getElementById('modal-os').textContent = dev.os;
             document.getElementById('modal-ip').textContent = dev.ip;
+            document.getElementById('inline-meta-alias').value = dev.alias || '';
+            document.getElementById('inline-meta-notes').value = dev.notes || '';
+            const metaStat = document.getElementById('inline-meta-status');
+            if (metaStat) metaStat.textContent = '';
+            document.getElementById('tab-chat-dot')?.classList.remove('show');
+            document.getElementById('topbar-chat-dot')?.classList.remove('show');
             updateInspectorElevationBadge(dev);
             closeInspectorPopovers();
             const statusEl = document.getElementById('clipboard-status');
@@ -4975,6 +5589,10 @@
                 demoRenderTimer = setInterval(renderInspectorFrame, 1000);
             }
             initTerminal(deviceId);
+            switchConsoleTab('shell');
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'support_history', targetId: deviceId }));
+            }
             lucide.createIcons();
         }
 

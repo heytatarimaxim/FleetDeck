@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.7.0
+- Added device aliases, color tags (`blue`, `emerald`, `amber`, `rose`, `violet`, `indigo`, `slate`), shared technician notes (`server/device_meta.json`), and `/fleet` tag filter pills + search matching.
+- Added two-way on-screen support chat between the Live Console (`Chat` tab) and Windows hosts (`tkinter` topmost chat popup + `MessageBoxW` fallback in `agent/agent.py`), with live popup banner and simulated replies on `DEMO-WORKSTATION-01`.
+
 ## v2.6.0
 - Added `FleetDeckElevation` Windows `LocalSystem` service (`--service` / `--elevated`) that spawns the agent worker inside the active console session.
 - Switched screen capture and input workers to follow `OpenInputDesktop` / `SetThreadDesktop` across `Default` and `Winlogon` (UAC prompts and lock/login screens).

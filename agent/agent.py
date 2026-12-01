@@ -68,7 +68,7 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.6.0"
+AGENT_VERSION = "2.7.0"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
@@ -859,6 +859,108 @@ def enqueue_input(kind, payload):
         except Exception:
             pass
 
+support_chat_queue = queue.Queue(maxsize=64)
+support_chat_started = False
+support_chat_lock = threading.Lock()
+
+def show_support_message(ws, loop, author: str, text: str, force_popup: bool = True):
+    """Displays an on-screen support chat/alert window on the desktop with two-way reply."""
+    global support_chat_started
+    if platform.system() != "Windows":
+        print(f"[Support Chat] {author}: {text}")
+        return
+
+    def _run_chat_ui():
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+            root.title("FleetDeck Support")
+            root.geometry("380x360+40+40")
+            root.attributes("-topmost", True)
+            root.configure(bg="#0F172A")
+
+            header = tk.Label(root, text="Live Remote Support", bg="#1E293B", fg="#38BDF8",
+                              font=("Segoe UI", 10, "bold"), anchor="w", padx=12, pady=8)
+            header.pack(fill="x")
+
+            log = tk.Text(root, bg="#0B0F19", fg="#E2E8F0", font=("Segoe UI", 10),
+                          wrap="word", bd=0, padx=10, pady=8, state="disabled")
+            log.pack(fill="both", expand=True, padx=8, pady=(8, 4))
+
+            bottom = tk.Frame(root, bg="#0F172A")
+            bottom.pack(fill="x", padx=8, pady=(4, 8))
+
+            entry = tk.Entry(bottom, bg="#1E293B", fg="#F8FAFC", insertbackground="#F8FAFC",
+                             font=("Segoe UI", 10), bd=0)
+            entry.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 6))
+
+            def append_line(sender, msg_txt):
+                log.configure(state="normal")
+                log.insert("end", f"{sender}: {msg_txt}\n")
+                log.see("end")
+                log.configure(state="disabled")
+
+            def send_reply(event=None):
+                reply = entry.get().strip()
+                if not reply:
+                    return
+                entry.delete(0, "end")
+                local_user = os.environ.get("USERNAME", "Desktop User")
+                append_line("You", reply)
+                if ws and loop and not loop.is_closed():
+                    asyncio.run_coroutine_threadsafe(
+                        ws.send(json.dumps({
+                            "type": "support_chat",
+                            "author": local_user,
+                            "text": reply
+                        })),
+                        loop
+                    )
+
+            btn = tk.Button(bottom, text="Send", command=send_reply, bg="#2563EB", fg="#FFFFFF",
+                            font=("Segoe UI", 9, "bold"), bd=0, padx=12, pady=5, cursor="hand2")
+            btn.pack(side="right")
+            entry.bind("<Return>", send_reply)
+
+            def poll_queue():
+                try:
+                    while True:
+                        msg_author, msg_txt, is_pop = support_chat_queue.get_nowait()
+                        append_line(msg_author, msg_txt)
+                        if is_pop:
+                            root.deiconify()
+                            root.lift()
+                            root.attributes("-topmost", True)
+                except queue.Empty:
+                    pass
+                root.after(150, poll_queue)
+
+            root.after(100, poll_queue)
+            root.mainloop()
+        except Exception:
+            # Native Win32 MessageBox fallback when tkinter is absent or blocked
+            if user32:
+                try:
+                    user32.MessageBoxW(0, f"{author}:\n\n{text}", "FleetDeck Support", 0x00040040)
+                except Exception:
+                    pass
+
+    try:
+        support_chat_queue.put_nowait((author or "Support", text, force_popup))
+    except queue.Full:
+        pass
+
+    with support_chat_lock:
+        if not support_chat_started:
+            support_chat_started = True
+            def _runner():
+                global support_chat_started
+                try:
+                    _run_chat_ui()
+                finally:
+                    support_chat_started = False
+            threading.Thread(target=_runner, daemon=True, name="FleetDeck-SupportChat").start()
+
 async def agent_main():
     global latest_frame_bgr, current_desktop_name
     hostname = socket.gethostname()
@@ -1106,6 +1208,15 @@ async def agent_main():
 
                             elif msg_type == "input_text":
                                 enqueue_input("text", data.get("text", ""))
+
+                            elif msg_type == "support_chat":
+                                show_support_message(
+                                    ws,
+                                    loop,
+                                    data.get("author", "Technician"),
+                                    data.get("text", ""),
+                                    bool(data.get("prompt", True))
+                                )
 
                             elif msg_type == "clipboard_set":
                                 set_clipboard_text(data.get("text", ""))
