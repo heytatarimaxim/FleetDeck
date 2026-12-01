@@ -984,7 +984,7 @@ async function sendSmtpCommand(socket, cmd, expectedCodes) {
     return resp;
 }
 
-async function sendSmtpMail({ host, port, secure, user, pass, from, toList, subject, textBody }) {
+async function sendSmtpMail({ host, port, secure, user, pass, from, toList, subject, textBody, htmlBody }) {
     const cleanHost = sanitizeHeaderVal(host);
     const cleanPort = Number(port) || (secure ? 465 : 587);
     const cleanTo = (Array.isArray(toList) ? toList : [toList]).map(sanitizeHeaderVal).filter(Boolean);
@@ -1031,23 +1031,99 @@ async function sendSmtpMail({ host, port, secure, user, pass, from, toList, subj
         await sendSmtpCommand(sock, 'DATA', [354]);
 
         const safeSubject = sanitizeHeaderVal(subject);
-        const dotEscaped = String(textBody || '').replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
-        const mime = [
-            `From: FleetDeck <${cleanFrom}>`,
-            `To: ${cleanTo.join(', ')}`,
-            `Subject: ${safeSubject}`,
-            `Date: ${new Date().toUTCString()}`,
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            '',
-            dotEscaped,
-            '.'
-        ].join('\r\n');
+        const plainBody = String(textBody || '').replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
+        let mime;
+        if (htmlBody) {
+            const boundary = 'fd_' + crypto.randomBytes(12).toString('hex');
+            const safeHtml = String(htmlBody).replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
+            mime = [
+                `From: FleetDeck <${cleanFrom}>`,
+                `To: ${cleanTo.join(', ')}`,
+                `Subject: ${safeSubject}`,
+                `Date: ${new Date().toUTCString()}`,
+                'MIME-Version: 1.0',
+                `Content-Type: multipart/alternative; boundary="${boundary}"`,
+                '',
+                `--${boundary}`,
+                'Content-Type: text/plain; charset=UTF-8',
+                '',
+                plainBody,
+                '',
+                `--${boundary}`,
+                'Content-Type: text/html; charset=UTF-8',
+                '',
+                safeHtml,
+                '',
+                `--${boundary}--`,
+                '.'
+            ].join('\r\n');
+        } else {
+            mime = [
+                `From: FleetDeck <${cleanFrom}>`,
+                `To: ${cleanTo.join(', ')}`,
+                `Subject: ${safeSubject}`,
+                `Date: ${new Date().toUTCString()}`,
+                'MIME-Version: 1.0',
+                'Content-Type: text/plain; charset=UTF-8',
+                '',
+                plainBody,
+                '.'
+            ].join('\r\n');
+        }
         await sendSmtpCommand(sock, mime, [250]);
         try { await sendSmtpCommand(sock, 'QUIT', [221]); } catch {}
     } finally {
         try { sock.destroy(); } catch {}
     }
+}
+
+function escapeEmailHtml(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function buildFleetDeckEmailHtml({ badge, badgeBg, badgeFg, title, subtitle, rows, messageBox, footer }) {
+    const rowsHtml = (rows || []).map(([k, v]) => `
+        <tr>
+            <td style="padding:7px 10px; font-size:12px; color:#64748B; font-weight:600; border-bottom:1px solid #F1F5F9; width:130px;">${escapeEmailHtml(k)}</td>
+            <td style="padding:7px 10px; font-size:12.5px; color:#0F172A; font-weight:600; border-bottom:1px solid #F1F5F9;">${escapeEmailHtml(v)}</td>
+        </tr>
+    `).join('');
+
+    const msgHtml = messageBox ? `
+        <div style="margin-top:14px; padding:12px 14px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; font-size:13px; color:#0F172A; line-height:1.5; white-space:pre-wrap;">${escapeEmailHtml(messageBox)}</div>
+    ` : '';
+
+    return `<!DOCTYPE html>
+<html>
+<body style="margin:0; padding:24px 12px; background:#F8FAFC; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px; margin:0 auto; background:#FFFFFF; border:1px solid #E2E8F0; border-radius:12px; overflow:hidden;">
+    <tr>
+      <td style="padding:18px 22px; border-bottom:1px solid #E2E8F0; background:#FFFFFF;">
+        <span style="display:inline-block; background:#2563EB; color:#FFFFFF; font-weight:700; font-size:11px; padding:4px 8px; border-radius:6px; letter-spacing:0.4px; vertical-align:middle;">FD</span>
+        <span style="font-size:15px; font-weight:700; color:#0F172A; margin-left:8px; vertical-align:middle;">FleetDeck</span>
+        <span style="float:right; display:inline-block; background:${badgeBg || '#EFF6FF'}; color:${badgeFg || '#1D4ED8'}; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px;">${escapeEmailHtml(badge || 'ALERT')}</span>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:20px 22px;">
+        <div style="font-size:17px; font-weight:700; color:#0F172A;">${escapeEmailHtml(title)}</div>
+        ${subtitle ? `<div style="font-size:13px; color:#64748B; margin-top:4px;">${escapeEmailHtml(subtitle)}</div>` : ''}
+        ${rowsHtml ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:14px; border:1px solid #E2E8F0; border-radius:8px; border-collapse:collapse;">${rowsHtml}</table>` : ''}
+        ${msgHtml}
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:12px 22px; background:#F8FAFC; border-top:1px solid #E2E8F0; font-size:11.5px; color:#64748B;">
+        ${escapeEmailHtml(footer || 'Sent to On-Duty FleetDeck technicians.')}
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 }
 
 function recordAndDispatchHealthAlert({ metric, value, threshold, dev, message }) {
@@ -1082,7 +1158,23 @@ function recordAndDispatchHealthAlert({ metric, value, threshold, dev, message }
             from: alertsConfig.smtp.from || alertsConfig.smtp.user,
             toList: recipients,
             subject: `[FleetDeck Alert] ${metric.toUpperCase()} on ${dev.alias || dev.hostname}`,
-            textBody: `${message}\n\nDevice: ${dev.alias ? `${dev.alias} (${dev.hostname})` : dev.hostname}\nIP: ${dev.ip}\nOS: ${dev.os}\nTime: ${alert.createdAt}`
+            textBody: `${message}\n\nDevice: ${dev.alias ? `${dev.alias} (${dev.hostname})` : dev.hostname}\nIP: ${dev.ip}\nOS: ${dev.os}\nTime: ${alert.createdAt}`,
+            htmlBody: buildFleetDeckEmailHtml({
+                badge: `${metric.toUpperCase()} ALERT`,
+                badgeBg: '#FFE4E6',
+                badgeFg: '#BE123C',
+                title: `${metric.toUpperCase()} Threshold Exceeded`,
+                subtitle: dev.alias ? `${dev.alias} (${dev.hostname})` : dev.hostname,
+                rows: [
+                    ['Device', dev.alias ? `${dev.alias} (${dev.hostname})` : dev.hostname],
+                    ['IP Address', dev.ip],
+                    ['OS', dev.os],
+                    ['Current Value', `${Number(value).toFixed(0)}% (Threshold: ${threshold}%)`],
+                    ['Triggered At', alert.createdAt]
+                ],
+                messageBox: message,
+                footer: 'FleetDeck Telemetry Monitor • Sent only to On-Duty technicians.'
+            })
         }).then(() => {
             alert.emailedTo = recipients;
             alert.emailStatus = 'sent';
@@ -1171,7 +1263,23 @@ function notifyOnDutyForTicket(ticket) {
         from: alertsConfig.smtp.from || alertsConfig.smtp.user,
         toList: recipients,
         subject: `[FleetDeck Ticket ${ticket.id}] ${ticket.subject} (${ticket.priority.toUpperCase()})`,
-        textBody: `New Help Desk ticket submitted by ${ticket.requester} (${ticket.windowsUser})\n\nPC: ${ticket.alias ? `${ticket.alias} (${ticket.hostname})` : ticket.hostname}\nIP: ${ticket.ip}\nOS: ${ticket.os}\nCPU/RAM: ${ticket.metrics.cpu}% / ${ticket.metrics.ram}%\nPriority: ${ticket.priority}\n\nMessage:\n${firstMsg}`
+        textBody: `New Help Desk ticket submitted by ${ticket.requester} (${ticket.windowsUser})\n\nPC: ${ticket.alias ? `${ticket.alias} (${ticket.hostname})` : ticket.hostname}\nIP: ${ticket.ip}\nOS: ${ticket.os}\nCPU/RAM: ${ticket.metrics.cpu}% / ${ticket.metrics.ram}%\nPriority: ${ticket.priority}\n\nMessage:\n${firstMsg}`,
+        htmlBody: buildFleetDeckEmailHtml({
+            badge: `${ticket.priority.toUpperCase()} • ${ticket.id}`,
+            badgeBg: ticket.priority === 'urgent' ? '#FFE4E6' : (ticket.priority === 'high' ? '#FFEDD5' : '#EFF6FF'),
+            badgeFg: ticket.priority === 'urgent' ? '#BE123C' : (ticket.priority === 'high' ? '#C2410C' : '#1D4ED8'),
+            title: ticket.subject,
+            subtitle: `Submitted by ${ticket.requester} (${ticket.windowsUser})`,
+            rows: [
+                ['Ticket ID', ticket.id],
+                ['PC', ticket.alias ? `${ticket.alias} (${ticket.hostname})` : ticket.hostname],
+                ['IP Address', ticket.ip],
+                ['OS', ticket.os],
+                ['CPU / RAM', `${ticket.metrics.cpu}% / ${ticket.metrics.ram}%`]
+            ],
+            messageBox: firstMsg,
+            footer: 'FleetDeck Help Desk • Reply from /tickets to pop a notification on the user screen.'
+        })
     }).catch(err => {
         console.warn('[FleetDeck SMTP] Ticket email failed:', err.message);
     });
@@ -1995,7 +2103,20 @@ app.post('/api/admin/alerts/test-email', authMiddleware, adminOnlyMiddleware, as
             from: alertsConfig.smtp.from || alertsConfig.smtp.user,
             toList: recipients,
             subject: '[FleetDeck] Test On-Duty Alert Email',
-            textBody: `FleetDeck SMTP test succeeded.\nTriggered by: ${req.user.name}\nActive On-Duty recipients: ${recipients.join(', ')}`
+            textBody: `FleetDeck SMTP test succeeded.\nTriggered by: ${req.user.name}\nActive On-Duty recipients: ${recipients.join(', ')}`,
+            htmlBody: buildFleetDeckEmailHtml({
+                badge: 'SMTP VERIFIED',
+                badgeBg: '#ECFDF5',
+                badgeFg: '#047857',
+                title: 'SMTP Test Email Delivered',
+                subtitle: 'Your FleetDeck outbound mail configuration is working.',
+                rows: [
+                    ['Triggered By', req.user.name],
+                    ['On-Duty Recipients', recipients.join(', ')],
+                    ['SMTP Host', `${alertsConfig.smtp.host}:${alertsConfig.smtp.port}`]
+                ],
+                footer: 'FleetDeck Alerting • Only On-Duty technicians receive these emails.'
+            })
         });
         logAudit(`${req.user.name} (admin)`, 'SMTP Test Email', recipients.join(', '), 'Delivered cleanly');
         res.json({ success: true, recipients });
