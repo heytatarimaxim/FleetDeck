@@ -69,7 +69,7 @@ args, _ = parser.parse_known_args()
 
 HUB_URL = args.hub
 AGENT_TOKEN = args.token
-AGENT_VERSION = "2.8.0"
+AGENT_VERSION = "2.9.0"
 TARGET_FPS = 60
 FRAME_INTERVAL = 1.0 / TARGET_FPS
 SCALE_WIDTH = 1920
@@ -721,6 +721,59 @@ def execute_powershell(command: str) -> str:
         return "[ERROR: Command timed out after 15s]"
     except Exception as e:
         return f"[ERROR: {str(e)}]"
+
+def execute_script_job(command: str, timeout_sec: int = 30) -> dict:
+    """Execute a saved multi-line PowerShell script without disturbing interactive PTY sessions."""
+    started = time.monotonic()
+    timeout_val = max(5, min(300, int(timeout_sec or 30)))
+    cmd_text = str(command or "").strip()
+    if not cmd_text:
+        return {"ok": False, "exitCode": 1, "output": "[Empty script command]", "durationMs": 0}
+    try:
+        if platform.system() == "Windows":
+            encoded = base64.b64encode(cmd_text.encode("utf-16-le")).decode("ascii")
+            args_list = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded]
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        else:
+            args_list = ["/bin/sh", "-c", cmd_text]
+            flags = 0
+
+        proc = subprocess.run(
+            args_list,
+            capture_output=True,
+            text=True,
+            timeout=timeout_val,
+            creationflags=flags
+        )
+        duration_ms = int((time.monotonic() - started) * 1000)
+        combined = proc.stdout or ""
+        if proc.stderr:
+            combined = (combined + "\n" + proc.stderr).strip() if combined else proc.stderr.strip()
+        output = combined.strip() or f"[Completed cleanly with exit code {proc.returncode}]"
+        if len(output) > 60000:
+            output = output[:60000] + "\n...[truncated at 60000 chars]"
+        return {
+            "ok": proc.returncode == 0,
+            "exitCode": proc.returncode,
+            "output": output,
+            "durationMs": duration_ms
+        }
+    except subprocess.TimeoutExpired:
+        duration_ms = int((time.monotonic() - started) * 1000)
+        return {
+            "ok": False,
+            "exitCode": 124,
+            "output": f"[Timed out after {timeout_val}s]",
+            "durationMs": duration_ms
+        }
+    except Exception as e:
+        duration_ms = int((time.monotonic() - started) * 1000)
+        return {
+            "ok": False,
+            "exitCode": 1,
+            "output": f"[ERROR: {e}]",
+            "durationMs": duration_ms
+        }
 
 def execute_system_action(action: str, param: str = ""):
     if action == 'lock':
@@ -1639,6 +1692,28 @@ async def agent_main():
                                 print(f"[FleetDeck Agent OTA] Received update order to {new_ver} from {update_url}")
                                 if update_url:
                                     asyncio.create_task(perform_self_update(update_url))
+
+                            elif msg_type == "script_run":
+                                job_id = str(data.get("jobId") or "")
+                                cmd_text = str(data.get("command") or "")
+                                timeout_sec = int(data.get("timeoutSec", 30) or 30)
+
+                                async def run_and_reply(j_id: str, cmd_body: str, t_sec: int):
+                                    res = await asyncio.to_thread(execute_script_job, cmd_body, t_sec)
+                                    try:
+                                        await ws.send(json.dumps({
+                                            "type": "script_result",
+                                            "jobId": j_id,
+                                            "ok": bool(res.get("ok")),
+                                            "exitCode": int(res.get("exitCode", 0)),
+                                            "output": str(res.get("output", "")),
+                                            "durationMs": int(res.get("durationMs", 0))
+                                        }))
+                                    except Exception:
+                                        pass
+
+                                if job_id and cmd_text.strip():
+                                    asyncio.create_task(run_and_reply(job_id, cmd_text, timeout_sec))
 
                         except Exception as e:
                             print(f"[Agent Rx Error] {e}")

@@ -1853,6 +1853,213 @@
             }
         }
 
+        /* Multi-PC Script Runner (/scripts) */
+        .scripts-layout {
+            display: grid;
+            grid-template-columns: 320px minmax(0, 1fr);
+            gap: 18px;
+            align-items: start;
+        }
+
+        @media (max-width: 960px) {
+            .scripts-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .scripts-library-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            box-shadow: var(--shadow-card);
+            overflow: hidden;
+            min-width: 0;
+            width: 100%;
+        }
+
+        .script-item {
+            padding: 12px 14px;
+            border-bottom: 1px solid #F1F5F9;
+            cursor: pointer;
+            transition: background 0.12s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .script-item:last-child {
+            border-bottom: none;
+        }
+
+        .script-item:hover {
+            background: #F8FAFC;
+        }
+
+        .script-item.active {
+            background: #EFF6FF;
+            box-shadow: inset 3px 0 0 var(--brand-primary);
+        }
+
+        .scripts-runner-card, .script-runs-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            box-shadow: var(--shadow-card);
+            overflow: visible;
+            min-width: 0;
+            width: 100%;
+        }
+
+        .scripts-runner-header {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border-light);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: #FFFFFF;
+            border-radius: 12px 12px 0 0;
+        }
+
+        .script-editor-body {
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .script-code-input {
+            width: 100%;
+            min-height: 128px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12.5px;
+            line-height: 1.5;
+            background: #0F172A;
+            color: #F8FAFC;
+            border: 1px solid #1E293B;
+            border-radius: 8px;
+            padding: 12px;
+            resize: vertical;
+            outline: none;
+        }
+
+        .script-code-input:focus {
+            border-color: var(--brand-primary);
+        }
+
+        .script-target-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 12px 14px;
+            background: #F8FAFC;
+            border: 1px solid var(--border-light);
+            border-radius: 10px;
+        }
+
+        .script-target-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .script-device-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            width: 100%;
+        }
+
+        .script-device-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border-light);
+            background: #FFFFFF;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+
+        .script-device-chip.selected {
+            background: #EFF6FF;
+            border-color: var(--brand-primary);
+            color: #1D4ED8;
+            font-weight: 600;
+        }
+
+        .script-result-host {
+            padding: 12px 16px;
+            border-bottom: 1px solid #F1F5F9;
+        }
+
+        .script-result-host:last-child {
+            border-bottom: none;
+        }
+
+        .script-result-output {
+            margin-top: 8px;
+            background: #0F172A;
+            color: #E2E8F0;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            line-height: 1.45;
+            white-space: pre-wrap;
+            word-break: break-word;
+            overflow-x: auto;
+            max-height: 220px;
+        }
+
+        .script-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .script-status-pill.pending { background: #FEF3C7; color: #B45309; }
+        .script-status-pill.success { background: #ECFDF5; color: #047857; }
+        .script-status-pill.error, .script-status-pill.timeout { background: #FFE4E6; color: #BE123C; }
+
+        @media (max-width: 640px) {
+            .scripts-runner-header {
+                padding: 12px 14px;
+            }
+            .script-editor-body {
+                padding: 12px 14px;
+            }
+            .script-target-bar {
+                padding: 10px 12px;
+            }
+            .script-target-bar .dropdown-menu {
+                left: 0;
+                right: auto;
+                max-width: calc(100vw - 56px);
+            }
+            #script-history-dropdown-menu, #script-timeout-dropdown-menu {
+                max-width: calc(100vw - 56px);
+            }
+            .script-run-btn-mobile {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+
         #mobile-kbd-input {
             position: fixed;
             left: -9999px;
@@ -2614,6 +2821,10 @@
                         <span>Help Desk</span>
                         <span class="admin-badge-pill" id="sidebar-tickets-count" style="background:#EFF6FF; color:#1D4ED8; display:none;">0</span>
                     </a>
+                    <a class="nav-link" id="nav-scripts" onclick="switchView('scripts')">
+                        <i data-lucide="scroll-text"></i>
+                        <span>Script Runner</span>
+                    </a>
 
                     <div class="nav-category">System Administration</div>
                     <a class="nav-link" id="nav-admin" onclick="switchView('admin')">
@@ -2776,6 +2987,139 @@
                         <div class="ticket-detail-card" id="ticket-detail-panel">
                             <div style="padding: 40px 20px; text-align: center; color: var(--text-muted); font-size: 13px;">
                                 Select a ticket to inspect machine diagnostics and reply to the user's desktop.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ---------------------------------------------------- -->
+                <!-- VIEW 1C: Multi-PC Script Runner (/scripts)           -->
+                <!-- ---------------------------------------------------- -->
+                <div id="view-scripts" style="display: none;">
+                    <div class="view-header" style="flex-wrap: wrap; gap: 10px;">
+                        <div class="view-title-group">
+                            <h2>Fleet Script Runner</h2>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <button type="button" class="btn-secondary" onclick="startNewScriptDraft()">
+                                <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
+                                <span>New Script</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="scripts-layout">
+                        <div class="scripts-library-card">
+                            <div class="admin-card-header" style="padding: 12px 14px;">
+                                <h3 style="font-size: 14px;">Saved Playbooks</h3>
+                                <span id="scripts-library-count" style="font-size: 11.5px; color: var(--text-muted);">0 saved</span>
+                            </div>
+                            <div id="scripts-library-list"></div>
+                        </div>
+
+                        <div style="display:flex; flex-direction:column; gap:16px; min-width:0; width:100%;">
+                            <div class="scripts-runner-card">
+                                <div class="scripts-runner-header">
+                                    <div style="min-width:0; flex:1 1 200px;">
+                                        <div style="font-size: 14px; font-weight: 700; color: var(--text-primary);" id="script-editor-heading">Playbook Editor &amp; Bulk Dispatch</div>
+                                        <div style="font-size: 12px; color: var(--text-muted);" id="script-editor-sub">Edit a PowerShell snippet or pick a saved playbook to run across multiple PCs.</div>
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                        <div class="custom-dropdown" id="script-timeout-dropdown">
+                                            <button type="button" class="dropdown-trigger" onclick="toggleDropdown('script-timeout-dropdown')" style="padding: 5px 10px;">
+                                                <i data-lucide="clock" style="width: 13px; height: 13px; color: var(--text-muted);"></i>
+                                                <span id="script-timeout-label">Timeout: 30s</span>
+                                                <i data-lucide="chevron-down" style="width: 13px; height: 13px; margin-left: 4px;"></i>
+                                            </button>
+                                            <div class="dropdown-menu" id="script-timeout-dropdown-menu" style="min-width: 145px;">
+                                                <div class="dropdown-item" onclick="selectScriptTimeout(15, 'Timeout: 15s', event)"><span>15 seconds</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                                <div class="dropdown-item selected" onclick="selectScriptTimeout(30, 'Timeout: 30s', event)"><span>30 seconds</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                                <div class="dropdown-item" onclick="selectScriptTimeout(60, 'Timeout: 60s', event)"><span>60 seconds</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                                <div class="dropdown-item" onclick="selectScriptTimeout(120, 'Timeout: 120s', event)"><span>120 seconds</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                            </div>
+                                        </div>
+                                        <button type="button" class="btn-secondary" onclick="saveCurrentScript()">
+                                            <i data-lucide="save" style="width: 13px; height: 13px;"></i>
+                                            <span id="script-save-btn-label">Save Playbook</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="script-editor-body">
+                                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;">
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Script Name</label>
+                                            <input type="text" id="script-name-input" class="meta-input" placeholder="e.g. Flush DNS & Renew IP" maxlength="80">
+                                        </div>
+                                        <div class="meta-field-group" style="margin:0;">
+                                            <label>Description</label>
+                                            <input type="text" id="script-desc-input" class="meta-input" placeholder="Short summary of what it does" maxlength="240">
+                                        </div>
+                                    </div>
+
+                                    <div class="meta-field-group" style="margin:0;">
+                                        <label>PowerShell Script</label>
+                                        <textarea id="script-command-input" class="script-code-input" placeholder="Write PowerShell commands to execute silently on target endpoints..."></textarea>
+                                    </div>
+
+                                    <div class="script-target-bar">
+                                        <div class="script-target-controls">
+                                            <div class="custom-dropdown" id="script-target-mode-dropdown">
+                                                <button type="button" class="dropdown-trigger" onclick="toggleDropdown('script-target-mode-dropdown')">
+                                                    <i data-lucide="crosshair" style="width: 13px; height: 13px; color: var(--text-muted);"></i>
+                                                    <span id="script-target-mode-label">Target: By Tag</span>
+                                                    <i data-lucide="chevron-down" style="width: 13px; height: 13px; margin-left: 4px;"></i>
+                                                </button>
+                                                <div class="dropdown-menu" id="script-target-mode-dropdown-menu" style="min-width: 175px;">
+                                                    <div class="dropdown-item selected" onclick="selectScriptTargetMode('tag', 'Target: By Tag', event)"><span>By Device Tag</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                                    <div class="dropdown-item" onclick="selectScriptTargetMode('all', 'Target: All Online', event)"><span>All Online PCs</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                                    <div class="dropdown-item" onclick="selectScriptTargetMode('selected', 'Target: Pick PCs', event)"><span>Pick Specific PCs</span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+                                                </div>
+                                            </div>
+
+                                            <div class="custom-dropdown" id="script-tag-dropdown">
+                                                <button type="button" class="dropdown-trigger" onclick="toggleDropdown('script-tag-dropdown')">
+                                                    <i data-lucide="tag" style="width: 13px; height: 13px; color: var(--text-muted);"></i>
+                                                    <span id="script-tag-label">Select tag...</span>
+                                                    <i data-lucide="chevron-down" style="width: 13px; height: 13px; margin-left: 4px;"></i>
+                                                </button>
+                                                <div class="dropdown-menu" id="script-tag-dropdown-menu" style="min-width: 195px;"></div>
+                                            </div>
+
+                                            <span id="script-target-count-pill" style="font-size:12px; font-weight:600; color:var(--text-secondary); padding: 4px 10px; background:#FFFFFF; border:1px solid var(--border-light); border-radius:999px;">0 online</span>
+                                        </div>
+
+                                        <button type="button" class="btn-primary script-run-btn-mobile" id="btn-run-bulk-script" onclick="runBulkScript()">
+                                            <i data-lucide="play" style="width: 14px; height: 14px;"></i>
+                                            <span>Run Across Targets</span>
+                                        </button>
+
+                                        <div id="script-device-picker" class="script-device-pills" style="display:none;"></div>
+                                    </div>
+
+                                    <div id="script-status-banner" style="display:none; font-size:12.5px; font-weight:600; padding: 8px 12px; border-radius:8px;"></div>
+                                </div>
+                            </div>
+
+                            <div class="script-runs-card" id="script-runs-card">
+                                <div class="scripts-runner-header">
+                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                        <h3 style="font-size: 14px; margin:0;">Execution Output</h3>
+                                        <span id="script-run-summary-pill" style="font-size:11.5px; color:var(--text-muted);"></span>
+                                    </div>
+                                    <div class="custom-dropdown" id="script-history-dropdown">
+                                        <button type="button" class="dropdown-trigger" onclick="toggleDropdown('script-history-dropdown')" style="padding: 5px 10px;">
+                                            <span id="script-history-label">No runs yet</span>
+                                            <i data-lucide="chevron-down" style="width: 13px; height: 13px; margin-left: 4px;"></i>
+                                        </button>
+                                        <div class="dropdown-menu" id="script-history-dropdown-menu" style="min-width: 240px;"></div>
+                                    </div>
+                                </div>
+                                <div id="script-run-results-body">
+                                    <div style="padding: 32px 16px; text-align: center; color: var(--text-muted); font-size: 13px;">
+                                        Pick targets and click <strong>Run Across Targets</strong> to stream PowerShell output live from each online PC.
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -3499,6 +3843,7 @@
         function getRouteForPath(pathname) {
             const p = (pathname || '/').replace(/\/+$/, '') || '/';
             if (p === '/tickets') return { view: 'tickets', tab: null };
+            if (p === '/scripts') return { view: 'scripts', tab: null };
             if (p === '/admin/devices') return { view: 'admin', tab: 'devices' };
             if (p === '/admin/keys') return { view: 'admin', tab: 'tokens' };
             if (p === '/admin/audit') return { view: 'admin', tab: 'audit' };
@@ -3508,6 +3853,7 @@
 
         function getPathForRoute(viewName, tabName) {
             if (viewName === 'tickets') return '/tickets';
+            if (viewName === 'scripts') return '/scripts';
             if (viewName === 'admin') {
                 const map = {
                     users: '/admin/team',
@@ -3533,6 +3879,9 @@
             if (route.view === 'tickets') {
                 switchView('tickets', false);
                 syncBrowserPath('tickets', null, replace);
+            } else if (route.view === 'scripts') {
+                switchView('scripts', false);
+                syncBrowserPath('scripts', null, replace);
             } else if (route.view === 'admin') {
                 activeAdminTab = route.tab || 'users';
                 switchView('admin', false);
@@ -3552,12 +3901,14 @@
             currentView = viewName;
             document.getElementById('nav-fleet').classList.remove('active');
             document.getElementById('nav-tickets')?.classList.remove('active');
+            document.getElementById('nav-scripts')?.classList.remove('active');
             document.getElementById('nav-admin').classList.remove('active');
             const adminSubmenu = document.getElementById('admin-sidebar-submenu');
             if (adminSubmenu) adminSubmenu.classList.remove('open');
 
             document.getElementById('view-fleet').style.display = 'none';
             document.getElementById('view-tickets').style.display = 'none';
+            document.getElementById('view-scripts').style.display = 'none';
             document.getElementById('view-admin').style.display = 'none';
 
             if (viewName === 'fleet') {
@@ -3571,6 +3922,12 @@
                 document.getElementById('breadcrumb-current').textContent = 'Help Desk';
                 loadTickets();
                 if (pushUrl) syncBrowserPath('tickets', null, false);
+            } else if (viewName === 'scripts') {
+                document.getElementById('nav-scripts')?.classList.add('active');
+                document.getElementById('view-scripts').style.display = 'block';
+                document.getElementById('breadcrumb-current').textContent = 'Script Runner';
+                loadScriptsView();
+                if (pushUrl) syncBrowserPath('scripts', null, false);
             } else if (viewName === 'admin') {
                 document.getElementById('nav-admin').classList.add('active');
                 document.getElementById('view-admin').style.display = 'block';
@@ -3822,7 +4179,7 @@
             }
         }
 
-        let latestServerAgentVersion = '2.8.0';
+        let latestServerAgentVersion = '2.9.0';
         let selectedTagFilter = 'all';
         let editingMetaDeviceId = null;
         let draftMetaTags = [];
@@ -3831,6 +4188,14 @@
         let helpTickets = [];
         let selectedTicketId = null;
         let ticketStatusFilter = 'all';
+        let scriptPlaybooks = [];
+        let scriptRuns = [];
+        let selectedScriptId = null;
+        let selectedScriptRunId = null;
+        let scriptTimeoutSec = 30;
+        let scriptTargetMode = 'tag';
+        let selectedScriptTag = '';
+        const selectedScriptDeviceIds = new Set();
 
         async function loadAdminDevices() {
             if (!sessionToken || !currentUser || currentUser.role !== 'admin') return;
@@ -4232,6 +4597,14 @@
                             updateTicketBadgeCount();
                             if (currentView === 'tickets') renderTicketsView();
                         }
+                    } else if (msg.type === 'script_run_update') {
+                        if (msg.run) {
+                            const idx = scriptRuns.findIndex(r => r.id === msg.run.id);
+                            if (idx >= 0) scriptRuns[idx] = msg.run;
+                            else scriptRuns.unshift(msg.run);
+                            if (!selectedScriptRunId) selectedScriptRunId = msg.run.id;
+                            if (currentView === 'scripts') renderScriptRunResults();
+                        }
                     } else if (msg.type === 'webrtc_answer' && peerConnection) {
                         peerConnection.setRemoteDescription(new RTCSessionDescription({
                             type: 'answer',
@@ -4351,6 +4724,7 @@
             });
 
             renderDeviceGrid();
+            if (currentView === 'scripts') renderScriptTargets();
             renderAdminDevicesTable(deviceList);
             const count = devices.size;
             const topbarLive = document.getElementById('topbar-live-count');
@@ -6326,6 +6700,390 @@
                     renderTicketsView();
                 }
             } catch (e) {}
+        }
+
+        // ----------------------------------------------------
+        // Multi-PC Script Library & Tag Bulk Runner (/scripts)
+        // ----------------------------------------------------
+        function showScriptStatusBanner(msg, isErr = false) {
+            const el = document.getElementById('script-status-banner');
+            if (!el) return;
+            if (!msg) {
+                el.style.display = 'none';
+                el.textContent = '';
+                return;
+            }
+            el.style.display = 'block';
+            el.style.background = isErr ? '#FEF2F2' : '#ECFDF5';
+            el.style.border = isErr ? '1px solid #FECACA' : '1px solid #A7F3D0';
+            el.style.color = isErr ? '#B91C1C' : '#047857';
+            el.textContent = msg;
+            clearTimeout(el._hideTimer);
+            el._hideTimer = setTimeout(() => { el.style.display = 'none'; }, 4500);
+        }
+
+        async function loadScriptsView() {
+            if (!sessionToken) return;
+            renderScriptTargets();
+            try {
+                const res = await fetch('/api/scripts', {
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    scriptPlaybooks = Array.isArray(data.scripts) ? data.scripts : [];
+                    scriptRuns = Array.isArray(data.runs) ? data.runs : [];
+                    if (!selectedScriptId && scriptPlaybooks.length > 0) {
+                        selectScriptPlaybook(scriptPlaybooks[0].id);
+                    } else {
+                        renderScriptsLibrary();
+                    }
+                    if (!selectedScriptRunId && scriptRuns.length > 0) {
+                        selectedScriptRunId = scriptRuns[0].id;
+                    }
+                    renderScriptRunResults();
+                }
+            } catch (e) {}
+        }
+
+        function setScriptTimeoutDropdown(sec) {
+            scriptTimeoutSec = [15, 30, 60, 120].includes(Number(sec)) ? Number(sec) : 30;
+            const labelEl = document.getElementById('script-timeout-label');
+            if (labelEl) labelEl.textContent = `Timeout: ${scriptTimeoutSec}s`;
+            document.querySelectorAll('#script-timeout-dropdown-menu .dropdown-item').forEach(el => {
+                const txt = el.textContent || '';
+                el.classList.toggle('selected', txt.startsWith(`${scriptTimeoutSec} `));
+            });
+        }
+
+        function selectScriptTimeout(sec, label, ev) {
+            scriptTimeoutSec = Number(sec) || 30;
+            document.getElementById('script-timeout-label').textContent = label;
+            document.querySelectorAll('#script-timeout-dropdown-menu .dropdown-item').forEach(el => el.classList.remove('selected'));
+            if (ev && ev.currentTarget) ev.currentTarget.classList.add('selected');
+            document.getElementById('script-timeout-dropdown-menu')?.classList.remove('open');
+        }
+
+        function startNewScriptDraft() {
+            selectedScriptId = null;
+            document.getElementById('script-name-input').value = '';
+            document.getElementById('script-desc-input').value = '';
+            document.getElementById('script-command-input').value = '';
+            setScriptTimeoutDropdown(30);
+            document.getElementById('script-save-btn-label').textContent = 'Save Playbook';
+            showScriptStatusBanner('');
+            renderScriptsLibrary();
+            document.getElementById('script-name-input').focus();
+        }
+
+        function selectScriptPlaybook(scriptId) {
+            const s = scriptPlaybooks.find(item => item.id === scriptId);
+            if (!s) return;
+            selectedScriptId = s.id;
+            document.getElementById('script-name-input').value = s.name || '';
+            document.getElementById('script-desc-input').value = s.description || '';
+            document.getElementById('script-command-input').value = s.command || '';
+            setScriptTimeoutDropdown(s.timeoutSec || 30);
+            document.getElementById('script-save-btn-label').textContent = 'Update Playbook';
+            renderScriptsLibrary();
+        }
+
+        function renderScriptsLibrary() {
+            const listEl = document.getElementById('scripts-library-list');
+            const countEl = document.getElementById('scripts-library-count');
+            if (!listEl) return;
+
+            if (countEl) countEl.textContent = `${scriptPlaybooks.length} saved`;
+            if (scriptPlaybooks.length === 0) {
+                listEl.innerHTML = '<div style="padding:26px 16px; text-align:center; color:var(--text-muted); font-size:12.5px;">No saved playbooks yet. Write one in the editor and click <strong>Save Playbook</strong>.</div>';
+                return;
+            }
+
+            listEl.innerHTML = scriptPlaybooks.map(s => {
+                const activeCls = s.id === selectedScriptId ? 'active' : '';
+                const safeId = escapeHtml(s.id);
+                return `
+                    <div class="script-item ${activeCls}" onclick="selectScriptPlaybook('${safeId}')">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                            <span style="font-size:13px; font-weight:700; color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.name)}</span>
+                            <button type="button" class="btn-icon-action power-action" title="Delete Playbook" onclick="event.stopPropagation(); deleteScriptPlaybook('${safeId}')" style="padding:3px 6px;"><i data-lucide="trash-2" style="width:12px;height:12px;"></i></button>
+                        </div>
+                        <div style="font-size:11.5px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(s.description || s.command)}</div>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        async function saveCurrentScript() {
+            const name = (document.getElementById('script-name-input').value || '').trim();
+            const description = (document.getElementById('script-desc-input').value || '').trim();
+            const command = (document.getElementById('script-command-input').value || '').trim();
+            if (!name || !command) {
+                showScriptStatusBanner('Enter both a script name and PowerShell command.', true);
+                return;
+            }
+            try {
+                const isUpdate = Boolean(selectedScriptId && scriptPlaybooks.some(s => s.id === selectedScriptId));
+                const url = isUpdate ? `/api/scripts/${encodeURIComponent(selectedScriptId)}` : '/api/scripts';
+                const res = await fetch(url, {
+                    method: isUpdate ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify({ name, description, command, timeoutSec: scriptTimeoutSec })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showScriptStatusBanner(data.error || 'Failed to save playbook.', true);
+                    return;
+                }
+                if (data.script) {
+                    const idx = scriptPlaybooks.findIndex(s => s.id === data.script.id);
+                    if (idx >= 0) scriptPlaybooks[idx] = data.script;
+                    else scriptPlaybooks.unshift(data.script);
+                    selectedScriptId = data.script.id;
+                    document.getElementById('script-save-btn-label').textContent = 'Update Playbook';
+                    renderScriptsLibrary();
+                    showScriptStatusBanner(isUpdate ? 'Playbook updated.' : 'Playbook saved.');
+                }
+            } catch (e) {
+                showScriptStatusBanner('Connection error saving playbook.', true);
+            }
+        }
+
+        async function deleteScriptPlaybook(scriptId) {
+            try {
+                const res = await fetch(`/api/scripts/${encodeURIComponent(scriptId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${sessionToken}` }
+                });
+                if (res.ok) {
+                    scriptPlaybooks = scriptPlaybooks.filter(s => s.id !== scriptId);
+                    if (selectedScriptId === scriptId) {
+                        if (scriptPlaybooks[0]) selectScriptPlaybook(scriptPlaybooks[0].id);
+                        else startNewScriptDraft();
+                    } else {
+                        renderScriptsLibrary();
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function selectScriptTargetMode(mode, label, ev) {
+            scriptTargetMode = mode;
+            document.getElementById('script-target-mode-label').textContent = label;
+            document.querySelectorAll('#script-target-mode-dropdown-menu .dropdown-item').forEach(el => el.classList.remove('selected'));
+            if (ev && ev.currentTarget) ev.currentTarget.classList.add('selected');
+            document.getElementById('script-target-mode-dropdown-menu')?.classList.remove('open');
+            renderScriptTargets();
+        }
+
+        function selectScriptTargetTag(tagLabel, ev) {
+            selectedScriptTag = tagLabel;
+            document.getElementById('script-tag-label').textContent = tagLabel ? `Tag: ${tagLabel}` : 'Select tag...';
+            document.getElementById('script-tag-dropdown-menu')?.classList.remove('open');
+            renderScriptTargets();
+        }
+
+        function toggleScriptDeviceChip(deviceId) {
+            if (selectedScriptDeviceIds.has(deviceId)) selectedScriptDeviceIds.delete(deviceId);
+            else selectedScriptDeviceIds.add(deviceId);
+            renderScriptTargets();
+        }
+
+        function renderScriptTargets() {
+            const tagDropdown = document.getElementById('script-tag-dropdown');
+            const tagMenu = document.getElementById('script-tag-dropdown-menu');
+            const picker = document.getElementById('script-device-picker');
+            const countPill = document.getElementById('script-target-count-pill');
+            if (!tagDropdown || !tagMenu || !picker || !countPill) return;
+
+            const allDevs = Array.from(devices.values());
+            const onlineDevs = allDevs.filter(d => d.status === 'online');
+
+            // Collect tags cleanly with online match counts
+            const tagCounts = new Map();
+            allDevs.forEach(d => {
+                (d.tags || []).forEach(t => {
+                    const label = String(t.label || '').trim();
+                    if (!label) return;
+                    const key = label.toLowerCase();
+                    if (!tagCounts.has(key)) tagCounts.set(key, { label, online: 0, total: 0 });
+                    const rec = tagCounts.get(key);
+                    rec.total++;
+                    if (d.status === 'online') rec.online++;
+                });
+            });
+
+            const tagEntries = Array.from(tagCounts.values()).sort((a, b) => a.label.localeCompare(b.label));
+            if (scriptTargetMode === 'tag' && !selectedScriptTag && tagEntries.length > 0) {
+                selectedScriptTag = tagEntries[0].label;
+            }
+            if (selectedScriptTag && !tagEntries.some(t => t.label.toLowerCase() === selectedScriptTag.toLowerCase())) {
+                selectedScriptTag = tagEntries[0] ? tagEntries[0].label : '';
+            }
+
+            tagDropdown.style.display = scriptTargetMode === 'tag' ? 'inline-block' : 'none';
+            picker.style.display = scriptTargetMode === 'selected' ? 'flex' : 'none';
+
+            if (tagEntries.length === 0) {
+                document.getElementById('script-tag-label').textContent = 'No tags configured';
+                tagMenu.innerHTML = '<div style="padding:8px 10px; font-size:12px; color:var(--text-muted);">Add tags on /fleet device cards first.</div>';
+            } else {
+                document.getElementById('script-tag-label').textContent = selectedScriptTag ? `Tag: ${selectedScriptTag}` : 'Select tag...';
+                tagMenu.innerHTML = tagEntries.map(t => {
+                    const isSel = selectedScriptTag && t.label.toLowerCase() === selectedScriptTag.toLowerCase();
+                    const arg = escapeHtml(t.label).replace(/'/g, '&#39;');
+                    return `<div class="dropdown-item ${isSel ? 'selected' : ''}" onclick="selectScriptTargetTag('${arg}', event)"><span>${escapeHtml(t.label)} <small style="color:var(--text-muted);">(${t.online} online)</small></span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+                }).join('');
+            }
+
+            if (scriptTargetMode === 'selected') {
+                if (onlineDevs.length === 0) {
+                    picker.innerHTML = '<span style="font-size:12px; color:var(--text-muted);">No online devices connected right now.</span>';
+                } else {
+                    picker.innerHTML = onlineDevs.map(d => {
+                        const isSel = selectedScriptDeviceIds.has(d.id);
+                        const name = escapeHtml(d.alias || d.hostname);
+                        return `<button type="button" class="script-device-chip ${isSel ? 'selected' : ''}" onclick="toggleScriptDeviceChip('${escapeHtml(d.id)}')"><span style="width:7px;height:7px;border-radius:50%;background:${isSel ? '#2563EB' : '#10B981'};"></span><span>${name}</span></button>`;
+                    }).join('');
+                }
+            }
+
+            let matchedCount = 0;
+            if (scriptTargetMode === 'all') {
+                matchedCount = onlineDevs.length;
+            } else if (scriptTargetMode === 'selected') {
+                matchedCount = onlineDevs.filter(d => selectedScriptDeviceIds.has(d.id)).length;
+            } else if (selectedScriptTag) {
+                const lower = selectedScriptTag.toLowerCase();
+                matchedCount = onlineDevs.filter(d => Array.isArray(d.tags) && d.tags.some(t => String(t.label || '').toLowerCase() === lower)).length;
+            }
+            countPill.textContent = `${matchedCount} online target${matchedCount === 1 ? '' : 's'}`;
+        }
+
+        async function runBulkScript() {
+            const command = (document.getElementById('script-command-input').value || '').trim();
+            const name = (document.getElementById('script-name-input').value || '').trim() || 'Ad-hoc PowerShell Script';
+            if (!command) {
+                showScriptStatusBanner('Write or select a PowerShell script first.', true);
+                return;
+            }
+
+            const payload = {
+                scriptId: selectedScriptId,
+                name,
+                command,
+                timeoutSec: scriptTimeoutSec,
+                targetType: scriptTargetMode,
+                tag: scriptTargetMode === 'tag' ? selectedScriptTag : '',
+                deviceIds: scriptTargetMode === 'selected' ? Array.from(selectedScriptDeviceIds) : []
+            };
+
+            const btn = document.getElementById('btn-run-bulk-script');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch('/api/scripts/run', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${sessionToken}` },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    showScriptStatusBanner(data.error || 'Could not dispatch bulk script.', true);
+                    return;
+                }
+                if (data.run) {
+                    const idx = scriptRuns.findIndex(r => r.id === data.run.id);
+                    if (idx >= 0) scriptRuns[idx] = data.run;
+                    else scriptRuns.unshift(data.run);
+                    selectedScriptRunId = data.run.id;
+                    renderScriptRunResults();
+                    showScriptStatusBanner(`Dispatched to ${Object.keys(data.run.results || {}).length} online target(s).`);
+                }
+            } catch (e) {
+                showScriptStatusBanner('Failed to dispatch script.', true);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function selectScriptRunHistory(runId) {
+            selectedScriptRunId = runId;
+            document.getElementById('script-history-dropdown-menu')?.classList.remove('open');
+            renderScriptRunResults();
+        }
+
+        function copyScriptHostOutput(runId, deviceId) {
+            const run = scriptRuns.find(r => r.id === runId);
+            const item = run && run.results && run.results[deviceId];
+            if (!item || !navigator.clipboard) return;
+            navigator.clipboard.writeText(item.output || '').then(() => {
+                showScriptStatusBanner(`Copied output from ${item.alias || item.hostname}.`);
+            }).catch(() => {});
+        }
+
+        function renderScriptRunResults() {
+            const body = document.getElementById('script-run-results-body');
+            const summaryPill = document.getElementById('script-run-summary-pill');
+            const histLabel = document.getElementById('script-history-label');
+            const histMenu = document.getElementById('script-history-dropdown-menu');
+            if (!body || !histMenu) return;
+
+            if (scriptRuns.length === 0) {
+                if (histLabel) histLabel.textContent = 'No runs yet';
+                if (summaryPill) summaryPill.textContent = '';
+                histMenu.innerHTML = '<div style="padding:8px 10px; font-size:12px; color:var(--text-muted);">Run a script to see execution logs.</div>';
+                body.innerHTML = '<div style="padding: 32px 16px; text-align: center; color: var(--text-muted); font-size: 13px;">Pick targets and click <strong>Run Across Targets</strong> to stream PowerShell output live from each online PC.</div>';
+                return;
+            }
+
+            if (!selectedScriptRunId || !scriptRuns.some(r => r.id === selectedScriptRunId)) {
+                selectedScriptRunId = scriptRuns[0].id;
+            }
+
+            const activeRun = scriptRuns.find(r => r.id === selectedScriptRunId) || scriptRuns[0];
+            if (histLabel) histLabel.textContent = `${activeRun.id} (${activeRun.scriptName})`;
+            histMenu.innerHTML = scriptRuns.slice(0, 15).map(r => {
+                const isSel = r.id === activeRun.id;
+                const ts = r.startedAt ? new Date(r.startedAt).toLocaleTimeString() : '';
+                return `<div class="dropdown-item ${isSel ? 'selected' : ''}" onclick="selectScriptRunHistory('${escapeHtml(r.id)}')"><span>${escapeHtml(r.scriptName)} <small style="color:var(--text-muted);">(${escapeHtml(ts)})</small></span><svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+            }).join('');
+
+            const entries = Object.values(activeRun.results || {});
+            const okCount = entries.filter(e => e.status === 'success').length;
+            const errCount = entries.filter(e => e.status === 'error' || e.status === 'timeout').length;
+            const pendCount = entries.filter(e => e.status === 'pending').length;
+
+            if (summaryPill) {
+                summaryPill.textContent = `${activeRun.targetSummary} • ${okCount} ok${errCount ? `, ${errCount} failed` : ''}${pendCount ? `, ${pendCount} running` : ''}`;
+            }
+
+            body.innerHTML = entries.map(item => {
+                const hostLabel = escapeHtml(item.alias ? `${item.alias} (${item.hostname})` : item.hostname);
+                const statusCls = escapeHtml(item.status || 'pending');
+                const statusTxt = item.status === 'success'
+                    ? `Exit ${item.exitCode} (${item.durationMs}ms)`
+                    : (item.status === 'pending' ? 'Running...' : `${item.status.toUpperCase()} (${item.exitCode ?? 1})`);
+                const safeOut = item.status === 'pending'
+                    ? 'Waiting for endpoint execution...'
+                    : (item.output || '[No output returned]');
+                return `
+                    <div class="script-result-host">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                            <div style="display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap;">
+                                <strong style="font-size:13px; color:var(--text-primary); overflow-wrap:anywhere;">${hostLabel}</strong>
+                                <span class="script-status-pill ${statusCls}">${escapeHtml(statusTxt)}</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <button type="button" class="btn-icon-action" onclick="copyScriptHostOutput('${escapeHtml(activeRun.id)}', '${escapeHtml(item.deviceId)}')" title="Copy output"><i data-lucide="copy" style="width:12px;height:12px;"></i></button>
+                                <button type="button" class="btn-icon-action primary" onclick="openInspector('${escapeHtml(item.deviceId)}')">Console</button>
+                            </div>
+                        </div>
+                        <pre class="script-result-output">${escapeHtml(safeOut)}</pre>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
         }
     </script>
 </body>

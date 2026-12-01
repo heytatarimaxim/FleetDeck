@@ -12,6 +12,8 @@ server/users.json
 server/devices.json
 server/device_meta.json
 server/tickets.json
+server/scripts.json
+server/script_runs.json
 server/tokens.json
 server/sessions.json
 server/*.log

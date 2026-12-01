@@ -749,15 +749,20 @@ app.get('/api/admin/audit', authMiddleware, adminOnlyMiddleware, (req, res) => {
 // ----------------------------------------------------
 // Enrolled Devices Fleet Registry & Persistence
 // ----------------------------------------------------
-const CURRENT_AGENT_VERSION = "2.8.0";
+const CURRENT_AGENT_VERSION = "2.9.0";
 const DEMO_DEVICE_ID = 'demo-workstation-01';
 const devicesFilePath = path.join(__dirname, 'devices.json');
 const deviceMetaFilePath = path.join(__dirname, 'device_meta.json');
 const ticketsFilePath = path.join(__dirname, 'tickets.json');
+const scriptsFilePath = path.join(__dirname, 'scripts.json');
+const scriptRunsFilePath = path.join(__dirname, 'script_runs.json');
 const devicesRegistry = new Map(); // id -> info
 const deviceMetaMap = new Map();   // id -> { alias, tags, notes, updatedAt, updatedBy }
 const supportChatHistory = new Map(); // id -> Array<{ id, sender, author, text, timestamp }>
 let ticketsStore = [];
+let scriptsStore = [];
+let scriptRunsStore = [];
+const pendingScriptTimeouts = new Map(); // `${runId}::${deviceId}` -> timeoutId
 const agentSockets = new Map();    // id -> ws
 const viewers = new Set();         // Set of viewer ws
 
@@ -791,6 +796,139 @@ function broadcastTicketEvent(type, payloadObj) {
     for (const v of viewers) {
         if (v.readyState === WebSocket.OPEN) v.send(msg);
     }
+}
+
+const DEFAULT_SCRIPTS = [
+    {
+        id: 'SCR-DNSFLUSH',
+        name: 'Flush DNS & Renew IP',
+        description: 'Clears the local DNS resolver cache and re-registers DNS names.',
+        command: 'ipconfig /flushdns\nipconfig /registerdns',
+        timeoutSec: 30
+    },
+    {
+        id: 'SCR-UPTIME',
+        name: 'Uptime & Pending Reboot',
+        description: 'Reports last boot timestamp, total uptime, and Windows Update reboot status.',
+        command: '$boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime\n$up = (Get-Date) - $boot\n"Uptime: $([int]$up.TotalDays)d $($up.Hours)h $($up.Minutes)m (Last Boot: $boot)"\n$pending = Test-Path "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired"\n"Reboot Pending: $pending"',
+        timeoutSec: 20
+    },
+    {
+        id: 'SCR-SPOOLER',
+        name: 'Restart Print Spooler',
+        description: 'Restarts the Windows Spooler service cleanly and verifies Running state.',
+        command: 'Restart-Service -Name Spooler -Force\nGet-Service -Name Spooler | Format-Table Name, Status, StartType -AutoSize',
+        timeoutSec: 30
+    },
+    {
+        id: 'SCR-DISKMEM',
+        name: 'Disk Space & Top RAM',
+        description: 'Shows filesystem free space in GB alongside the top 8 memory consumers.',
+        command: "Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{N='UsedGB';E={[math]::Round($_.Used/1GB,1)}}, @{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}} | Format-Table -AutoSize\nGet-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 Name, Id, @{N='MB';E={[math]::Round($_.WorkingSet64/1MB,1)}} | Format-Table -AutoSize",
+        timeoutSec: 25
+    }
+];
+
+function saveScriptsToDisk() {
+    try {
+        fs.writeFileSync(scriptsFilePath, JSON.stringify(scriptsStore, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save scripts to disk:', e);
+    }
+}
+
+function saveScriptRunsToDisk() {
+    try {
+        fs.writeFileSync(scriptRunsFilePath, JSON.stringify(scriptRunsStore, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to save script runs to disk:', e);
+    }
+}
+
+function loadScriptsFromDisk() {
+    try {
+        if (fs.existsSync(scriptsFilePath)) {
+            const raw = fs.readFileSync(scriptsFilePath, 'utf8');
+            const list = JSON.parse(raw);
+            if (Array.isArray(list)) scriptsStore = list;
+        } else {
+            const now = new Date().toISOString();
+            scriptsStore = DEFAULT_SCRIPTS.map(s => ({ ...s, createdAt: now, updatedAt: now, createdBy: 'system' }));
+            saveScriptsToDisk();
+        }
+        if (fs.existsSync(scriptRunsFilePath)) {
+            const rawRuns = fs.readFileSync(scriptRunsFilePath, 'utf8');
+            const runList = JSON.parse(rawRuns);
+            if (Array.isArray(runList)) {
+                let fixedAny = false;
+                scriptRunsStore = runList.slice(0, 40).map(run => {
+                    if (run && run.status === 'running' && run.results) {
+                        fixedAny = true;
+                        for (const key of Object.keys(run.results)) {
+                            if (run.results[key].status === 'pending') {
+                                run.results[key].status = 'error';
+                                run.results[key].exitCode = 1;
+                                run.results[key].output = '[Interrupted by hub restart]';
+                                run.results[key].finishedAt = new Date().toISOString();
+                            }
+                        }
+                        run.status = 'completed';
+                    }
+                    return run;
+                });
+                if (fixedAny) saveScriptRunsToDisk();
+            }
+        }
+        console.log(`[FleetDeck Hub] Loaded ${scriptsStore.length} script(s) and ${scriptRunsStore.length} run history record(s)`);
+    } catch (e) {
+        console.error('Failed to load scripts from disk:', e);
+    }
+}
+loadScriptsFromDisk();
+
+function completeScriptTarget(runId, deviceId, resultObj) {
+    const run = scriptRunsStore.find(r => r.id === runId);
+    if (!run || !run.results || !run.results[deviceId]) return;
+    const jobKey = `${runId}::${deviceId}`;
+    const timer = pendingScriptTimeouts.get(jobKey);
+    if (timer) {
+        clearTimeout(timer);
+        pendingScriptTimeouts.delete(jobKey);
+    }
+
+    const entry = run.results[deviceId];
+    if (entry.status !== 'pending') return;
+
+    entry.status = resultObj.status || 'error';
+    entry.exitCode = Number(resultObj.exitCode ?? (entry.status === 'success' ? 0 : 1));
+    entry.output = String(resultObj.output || '').slice(0, 60000);
+    entry.durationMs = Number(resultObj.durationMs || 0);
+    entry.finishedAt = new Date().toISOString();
+
+    const allDone = Object.values(run.results).every(r => r.status !== 'pending');
+    if (allDone) {
+        run.status = 'completed';
+        run.finishedAt = new Date().toISOString();
+    }
+    saveScriptRunsToDisk();
+    broadcastTicketEvent('script_run_update', { run });
+}
+
+function buildDemoScriptOutput(command) {
+    const lower = String(command || '').toLowerCase();
+    if (lower.includes('flushdns')) {
+        return 'Windows IP Configuration\n\nSuccessfully flushed the DNS Resolver Cache.\nRegistration of DNS resource records for all adapters has been initiated.';
+    }
+    if (lower.includes('lastbootuptime') || lower.includes('uptime')) {
+        return 'Uptime: 6d 4h 18m (Last Boot: 11/25/2026 09:42:11)\nReboot Pending: False';
+    }
+    if (lower.includes('spooler')) {
+        return 'Name     Status  StartType\n----     ------  ---------\nSpooler Running  Automatic';
+    }
+    if (lower.includes('get-psdrive') || lower.includes('get-process')) {
+        return 'Name UsedGB FreeGB\n---- ------ ------\nC     142.6  334.4\n\nName        Id    MB\n----        --    --\nchrome    6412 418.2\nexplorer  3290 146.8\npython    4812 112.4\ndwm       1148  84.1';
+    }
+    return `[DEMO-WORKSTATION-01] Executed script cleanly:\n${String(command).trim().split('\n')[0]}`;
 }
 
 function createHelpDeskTicket(fields) {
@@ -1171,8 +1309,203 @@ app.delete('/api/tickets/:id', authMiddleware, (req, res) => {
     res.json({ success: true, deletedId: removed.id });
 });
 
+// Multi-PC Script Library & Bulk Tag Runner (Authenticated Tech & Admin Only)
+app.get('/api/scripts', authMiddleware, (req, res) => {
+    res.json({ scripts: scriptsStore, runs: scriptRunsStore });
+});
+
+app.post('/api/scripts', authMiddleware, (req, res) => {
+    const name = String(req.body.name || '').trim().slice(0, 80);
+    const description = String(req.body.description || '').trim().slice(0, 240);
+    const command = String(req.body.command || '').trim().slice(0, 16000);
+    const timeoutSec = Math.max(5, Math.min(300, Number(req.body.timeoutSec || 30) || 30));
+
+    if (!name || !command) {
+        return res.status(400).json({ error: 'Script name and PowerShell command are required' });
+    }
+
+    const now = new Date().toISOString();
+    const script = {
+        id: 'SCR-' + crypto.randomUUID().slice(0, 6).toUpperCase(),
+        name,
+        description,
+        command,
+        timeoutSec,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: req.user.name
+    };
+    scriptsStore.unshift(script);
+    saveScriptsToDisk();
+    logAudit(`${req.user.name} (${req.user.role})`, 'Save Script', script.name, `${command.slice(0, 80)}`);
+    res.status(201).json({ success: true, script });
+});
+
+app.put('/api/scripts/:id', authMiddleware, (req, res) => {
+    const script = scriptsStore.find(s => s.id === req.params.id);
+    if (!script) {
+        return res.status(404).json({ error: 'Script not found' });
+    }
+    const name = typeof req.body.name === 'string' ? req.body.name.trim().slice(0, 80) : script.name;
+    const description = typeof req.body.description === 'string' ? req.body.description.trim().slice(0, 240) : script.description;
+    const command = typeof req.body.command === 'string' ? req.body.command.trim().slice(0, 16000) : script.command;
+    const timeoutSec = req.body.timeoutSec !== undefined
+        ? Math.max(5, Math.min(300, Number(req.body.timeoutSec || 30) || 30))
+        : script.timeoutSec;
+
+    if (!name || !command) {
+        return res.status(400).json({ error: 'Script name and PowerShell command are required' });
+    }
+
+    script.name = name;
+    script.description = description;
+    script.command = command;
+    script.timeoutSec = timeoutSec;
+    script.updatedAt = new Date().toISOString();
+    saveScriptsToDisk();
+    logAudit(`${req.user.name} (${req.user.role})`, 'Update Script', script.name, `${timeoutSec}s`);
+    res.json({ success: true, script });
+});
+
+app.delete('/api/scripts/:id', authMiddleware, (req, res) => {
+    const idx = scriptsStore.findIndex(s => s.id === req.params.id);
+    if (idx === -1) {
+        return res.status(404).json({ error: 'Script not found' });
+    }
+    const [removed] = scriptsStore.splice(idx, 1);
+    saveScriptsToDisk();
+    logAudit(`${req.user.name} (${req.user.role})`, 'Delete Script', removed.name, removed.id);
+    res.json({ success: true, deletedId: removed.id });
+});
+
+app.post('/api/scripts/run', authMiddleware, (req, res) => {
+    const saved = req.body.scriptId ? scriptsStore.find(s => s.id === req.body.scriptId) : null;
+    const scriptName = String(req.body.name || (saved && saved.name) || 'Ad-hoc PowerShell Script').trim().slice(0, 80);
+    const command = String(req.body.command || (saved && saved.command) || '').trim().slice(0, 16000);
+    const timeoutSec = Math.max(5, Math.min(300, Number(req.body.timeoutSec ?? (saved && saved.timeoutSec) ?? 30) || 30));
+    const targetType = ['tag', 'selected', 'all'].includes(req.body.targetType) ? req.body.targetType : 'tag';
+    const targetTag = String(req.body.tag || '').trim();
+    const selectedIds = new Set(Array.isArray(req.body.deviceIds) ? req.body.deviceIds.map(String) : []);
+
+    if (!command) {
+        return res.status(400).json({ error: 'PowerShell command is required' });
+    }
+
+    const onlineDevices = Array.from(devicesRegistry.values()).filter(d => d && d.status === 'online');
+    let targets = [];
+    let targetSummary = 'All Online PCs';
+
+    if (targetType === 'tag') {
+        if (!targetTag) {
+            return res.status(400).json({ error: 'Select a device tag to target' });
+        }
+        const tagLower = targetTag.toLowerCase();
+        targets = onlineDevices.filter(d => Array.isArray(d.tags) && d.tags.some(t => String(t.label || '').toLowerCase() === tagLower));
+        targetSummary = `Tag: ${targetTag}`;
+    } else if (targetType === 'selected') {
+        targets = onlineDevices.filter(d => selectedIds.has(d.id));
+        targetSummary = `${targets.length} selected PC(s)`;
+    } else {
+        targets = onlineDevices;
+        targetSummary = 'All Online PCs';
+    }
+
+    if (targets.length === 0) {
+        return res.status(400).json({ error: 'No online machines match the selected target' });
+    }
+
+    const now = new Date().toISOString();
+    const run = {
+        id: 'RUN-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
+        scriptId: saved ? saved.id : null,
+        scriptName,
+        command,
+        timeoutSec,
+        targetType,
+        targetTag: targetType === 'tag' ? targetTag : '',
+        targetSummary,
+        launchedBy: req.user.name,
+        status: 'running',
+        startedAt: now,
+        finishedAt: null,
+        results: {}
+    };
+
+    for (const dev of targets) {
+        run.results[dev.id] = {
+            deviceId: dev.id,
+            hostname: dev.hostname,
+            alias: dev.alias || '',
+            status: 'pending',
+            exitCode: null,
+            output: '',
+            durationMs: 0,
+            finishedAt: null
+        };
+    }
+
+    scriptRunsStore.unshift(run);
+    if (scriptRunsStore.length > 40) scriptRunsStore.pop();
+    saveScriptRunsToDisk();
+    logAudit(`${req.user.name} (${req.user.role})`, 'Bulk Script Run', `${targetSummary} (${targets.length} online)`, `${scriptName}: ${command.replace(/\s+/g, ' ').slice(0, 70)}`);
+    broadcastTicketEvent('script_run_update', { run });
+
+    for (const dev of targets) {
+        if (dev.id === DEMO_DEVICE_ID) {
+            setTimeout(() => {
+                completeScriptTarget(run.id, dev.id, {
+                    status: 'success',
+                    exitCode: 0,
+                    output: buildDemoScriptOutput(command),
+                    durationMs: 215
+                });
+            }, 220);
+            continue;
+        }
+        const sock = agentSockets.get(dev.id);
+        const jobId = `${run.id}::${dev.id}`;
+        if (!sock || sock.readyState !== WebSocket.OPEN) {
+            completeScriptTarget(run.id, dev.id, {
+                status: 'error',
+                exitCode: 1,
+                output: '[Agent socket disconnected before dispatch]',
+                durationMs: 0
+            });
+            continue;
+        }
+        const waitMs = (timeoutSec + 5) * 1000;
+        const timer = setTimeout(() => {
+            completeScriptTarget(run.id, dev.id, {
+                status: 'timeout',
+                exitCode: 124,
+                output: `[Timed out waiting for agent response after ${timeoutSec + 5}s]`,
+                durationMs: waitMs
+            });
+        }, waitMs);
+        pendingScriptTimeouts.set(jobId, timer);
+
+        try {
+            sock.send(JSON.stringify({
+                type: 'script_run',
+                jobId,
+                command,
+                timeoutSec
+            }));
+        } catch (err) {
+            completeScriptTarget(run.id, dev.id, {
+                status: 'error',
+                exitCode: 1,
+                output: `[Dispatch error: ${err.message}]`,
+                durationMs: 0
+            });
+        }
+    }
+
+    res.status(201).json({ success: true, run });
+});
+
 // SPA UI routes so direct loads and page refreshes preserve route paths
-const uiRoutes = ['/', '/fleet', '/tickets', '/admin', '/admin/team', '/admin/devices', '/admin/keys', '/admin/audit'];
+const uiRoutes = ['/', '/fleet', '/tickets', '/scripts', '/admin', '/admin/team', '/admin/devices', '/admin/keys', '/admin/audit'];
 app.get(uiRoutes, (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -1682,6 +2015,23 @@ wss.on('connection', (ws, req) => {
                 saveTicketsToDisk();
                 logAudit(msg.author, 'Ticket User Reply', ticket.id, text.slice(0, 80));
                 broadcastTicketEvent('ticket_update', { ticket });
+                return;
+            }
+
+            // 4e. Bulk Script Result from Agent
+            if (data.type === 'script_result' && clientType === 'agent') {
+                const rawJobId = String(data.jobId || '');
+                const sepIdx = rawJobId.indexOf('::');
+                if (sepIdx <= 0) return;
+                const runId = rawJobId.slice(0, sepIdx);
+                const targetDevId = rawJobId.slice(sepIdx + 2);
+                if (targetDevId !== clientId) return;
+                completeScriptTarget(runId, clientId, {
+                    status: data.ok ? 'success' : 'error',
+                    exitCode: Number(data.exitCode ?? (data.ok ? 0 : 1)),
+                    output: String(data.output || ''),
+                    durationMs: Number(data.durationMs || 0)
+                });
                 return;
             }
 

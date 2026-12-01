@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.9.0
+- Added saved PowerShell playbook library and persistent run history (`server/scripts.json`, `server/script_runs.json`, `/scripts` view, `/api/scripts*`).
+- Added bulk fleet execution targeting devices by tag, manual selection, or all online endpoints with non-blocking `-EncodedCommand` workers (`script_run` -> `script_result`) and live streaming output cards.
+
 ## v2.8.0
 - Added Windows `Ctrl+H` global hotkey in `agent/agent.py` launching a Request Help dialog that auto-collects hostname, IP, OS, logged-in user, CPU/RAM, and an optional screen snapshot (`ticket_submit`).
 - Added Help Desk tickets (`server/tickets.json`, `/tickets` view, `/api/tickets*` APIs restricted to authenticated technicians and admins) with status/priority filters, one-click console launch, and persistent threads.
