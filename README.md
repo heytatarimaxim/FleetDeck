@@ -2,7 +2,7 @@
 
 Self-hosted remote desktop and fleet controller for Windows machines, built on Node.js and Python.
 
-![FleetDeck Demo](https://github.com/user-attachments/assets/994b8799-0683-4820-bd1a-f19ba5df7f52)
+![FleetDeck Demo](assets/demo.gif)
 
 See [CHANGELOG.md](CHANGELOG.md) for release history.
 
